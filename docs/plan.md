@@ -10,7 +10,7 @@ Begun from `ernest-template` at `v0.12.5`, with the library `Http` as Ernest 0.1
 
 ## Milestone 1: the package `http`
 
-1. **The first release, 0.1.0**, on Ernest 0.13.0, once Ernest's release is published and before ernest-httpd's, whose manifest will name `http`. `ern install` of its archive is tried first, which a candidate `ern` cannot make, since `make release` refuses a development build; then Ernest's session is told the commit and the archive's path, and runs the examples as the README says.
+1. **The first release, 0.1.0**, on Ernest 0.13.0, once Ernest's release is published and before ernest-httpd's, whose manifest will name `http`. Where the release answers joagre/ernest#46, `web_server.ern` stops its server by `Tcp.closeListener` alone, its acceptor ending quietly at `Left(Io.Closed)`, and the line of `docs/language_feedback.md` goes, the log citing the number. `ern install` of its archive is tried first, which a candidate `ern` cannot make, since `make release` refuses a development build; then Ernest's session is told the commit and the archive's path, and runs the examples as the README says.
 
 ## Milestones
 

@@ -22,7 +22,7 @@ fn exchange(socket : Address(Tcp.SocketMsg),
 }
 ```
 
-Begin with the module's page, which `make doc` writes under `build/doc/`, and the two programs of [`examples/`](examples/), a web server visited by a client of its own and a client fetching a document served in chunks. This repository was begun from [`ernest-template`](https://github.com/joagre/ernest-template).
+Begin with the module's page, which `make doc` writes under `build/doc/`, and the two programs of [`examples/`](examples/): a web server with sessions, which a person visits with `curl` or a client of its own visits, and a client that fetches a JSON document over HTTPS, or one its own server sends in chunks. This repository was begun from [`ernest-template`](https://github.com/joagre/ernest-template).
 
 ## Installing
 

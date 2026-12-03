@@ -2,13 +2,19 @@
 // Web server with sessions
 //
 // A small web server that keeps a session for each client by a cookie and
-// counts its visits, and a client of its own that visits it three times.
-// The server listens on the loopback, on a port the system gives; the client
-// visits it once without a cookie and twice with the one the first response
-// set, writes a line to the file named for each visit, the status, its
-// phrase and the body, and the program ends. A failure is a line on standard
-// error and the status 1. Run with other arguments, it says how it is called
-// and ends with status 2.
+// counts its visits. It runs in two ways.
+//
+// Called with no argument, it listens on 127.0.0.1:8080 and serves until it
+// is stopped, for a person to visit from a second terminal.
+//
+// Called with a path, it runs itself: the server listens on the loopback,
+// on a port the system gives, and a client of its own visits it once
+// without a cookie and twice with the one the first response set, writes a
+// line to the file named for each visit, the status, its phrase and the
+// body, and the program ends.
+//
+// A failure is a line on standard error and the status 1. Run with other
+// arguments, it says how it is called and ends with status 2.
 //
 // What to look at:
 //
@@ -30,17 +36,23 @@
 // - The session store forgets its sessions every ten minutes, by an alarm
 //   it sets itself (Clock, report Appendix E.15).
 // - The acceptor waits without a limit, `Tcp.acceptForever`, so the server
-//   stops by a kill: the program waits for its acceptor's end and then
-//   closes the listener, which no accept then waits on (report §6.9,
-//   Appendix E.18).
+//   stops by a kill: when it runs itself, the program waits for its
+//   acceptor's end and then closes the listener, which no accept then waits
+//   on (report §6.9, Appendix E.18).
 //
 // With the package installed into Ernest by `ern install` of its archive,
-// run it from this directory:
+// run it from this directory, and visit it from a second terminal:
 //
 //     ern build web_server.ern
+//     ern run web_server.erc
+//     curl -c jar -b jar http://127.0.0.1:8080/
+//
+// or have it run itself:
+//
 //     ern run web_server.erc visits.txt
 //
-// In a checkout, `make examples` writes build/examples/web_server.txt.
+// In a checkout, `make examples` runs it so and writes
+// build/examples/web_server.txt.
 //
 
 //
@@ -59,28 +71,43 @@ type SessionId = SessionId(Bytes)
 
 export fn main() : Unit receiving Down =
     match Os.arguments {
-        [path] ->
-            match serveAndVisit(Path(path)) {
-                Right(Unit) ->
-                    Unit
-              | Left(cause) -> {
-                    Io.printlnError("web_server: \{cause}");
-                    Os.exit(1)
-                }
-            }
+        [] ->
+            finish(serve())
+      | [path] ->
+            finish(serveAndVisit(Path(path)))
       | _ -> {
-            Io.printlnError("usage: web_server PATH");
+            Io.printlnError("usage: web_server");
+            Io.printlnError("       web_server PATH");
             Os.exit(2)
         }
     }
+
+// The end of the program: at a failure, its line on standard error and the
+// status 1.
+fn finish(outcome : Either(String, Unit)) : Unit =
+    match outcome {
+        Right(Unit) ->
+            Unit
+      | Left(cause) -> {
+            Io.printlnError("web_server: \{cause}");
+            Os.exit(1)
+        }
+    }
+
+// The server on 127.0.0.1:8080, which serves until it is stopped.
+fn serve() : Either(String, Unit) = {
+    let listener <- listen(8080);
+    let sessions = spawn(fn() = sessionStore());
+    Io.println("listening on 127.0.0.1:8080");
+    acceptor(sessions, listener);
+    Right(Unit)
+}
 
 // The server started on a free port of the loopback, visited three times,
 // and stopped, and the visits' lines written to the path.
 fn serveAndVisit(path : Path) : Either(String, Unit) receiving Down = {
     let sessions = spawn(fn() = sessionStore());
-    let listener <-
-        Either.mapLeft(Tcp.listen("127.0.0.1", 0),
-                       fn(error) = "cannot listen: " <> Io.errorText(error));
+    let listener <- listen(0);
     let port <- Either.mapLeft(Tcp.port(listener), fn(error) = "no port: " <> Io.errorText(error));
     let server = Process.fromAddress(spawn(fn() = acceptor(sessions, listener)));
     let visited = visits(port);
@@ -92,6 +119,11 @@ fn serveAndVisit(path : Path) : Either(String, Unit) receiving Down = {
                        "cannot write \{path}: \{errorText}"
                    })
 }
+
+// A listener on the loopback at the port, or at one the system gives for 0.
+fn listen(port : Int) : Either(String, Address(Tcp.ListenerMsg)) =
+    Either.mapLeft(Tcp.listen("127.0.0.1", port),
+                   fn(error) = "cannot listen: " <> Io.errorText(error))
 
 // The acceptor killed, and once it has ended the listener closed, so that
 // no accept of its is answered or faults while the program ends.

@@ -1,4 +1,4 @@
-%% The primitives behind Http's heads (report Appendix G.11). The host's
+%% The primitives behind Http's heads (design §2). The host's
 %% `erlang:decode_packet/3` reads a head a line at a time, `http_bin` for
 %% the first line and `httph_bin` for each header, but answers the headers
 %% and the methods it knows by atoms of its own, and a request's target
@@ -13,8 +13,8 @@
 %% RFC 9110, section 5.6.2 holds, so a method or a header's name holding it
 %% is answered here as a line the host cannot read. The check is here and
 %% not in the Ernest, where it cost a browser's head 2 microseconds in 9
-%% against 0.2 here (the log's *`Http`'s First Line Stays the Host's*).
--module(ern_http).
+%% against 0.2 here.
+-module(http_head).
 
 -export([read_first/2, read_field/2]).
 
@@ -25,13 +25,13 @@
               | {'HeadEnd', binary()}
               | {'Unreadable', binary(), binary()}.
 
-%% Appendix G.11: the host's reading of the head's first line, a request
+%% design §2: the host's reading of the head's first line, a request
 %% line or a status line, within the host's `packet_size`, 0 being none.
 -spec read_first(binary(), non_neg_integer()) -> line().
 read_first(Bytes, Size) ->
     line(Bytes, erlang:decode_packet(http_bin, Bytes, [{packet_size, Size}])).
 
-%% Appendix G.11: the host's reading of a header line, as the first line's.
+%% design §2: the host's reading of a header line, as the first line's.
 -spec read_field(binary(), non_neg_integer()) -> line().
 read_field(Bytes, Size) ->
     line(Bytes, erlang:decode_packet(httph_bin, Bytes, [{packet_size, Size}])).

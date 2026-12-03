@@ -2,7 +2,13 @@
 // Web server with sessions
 //
 // A small web server that keeps a session for each client by a cookie and
-// counts its visits. It serves until it is stopped.
+// counts its visits, and a client of its own that visits it three times.
+// The server listens on the loopback, on a port the system gives; the client
+// visits it once without a cookie and twice with the one the first response
+// set, writes a line to the file named for each visit, the status, its
+// phrase and the body, and the program ends. A failure is a line on standard
+// error and the status 1. Run with other arguments, it says how it is called
+// and ends with status 2.
 //
 // What to look at:
 //
@@ -14,18 +20,27 @@
 // - The request is read from the socket by `Http.readRequest`, its session's
 //   cookie by `Http.cookie` from every `Cookie` header it carries, and the
 //   response written by `Http.writeResponse`, which adds its
-//   `Content-Length` and its status's phrase (libs/http, report Appendix
-//   G.11).
+//   `Content-Length` and its status's phrase (design §7, §8, §11).
+// - The client writes its request by `Http.writeRequest`, reads the
+//   response's head by `Http.readResponse` and its body by
+//   `Http.readResponseBody`, finds the cookie by `Http.header`, and names
+//   the status by `Http.reason` (design §5, §8, §9, §11).
 // - A session id is sixteen bytes drawn at random, which a client cannot
 //   guess (libs/crypto, report Appendix G.9).
 // - The session store forgets its sessions every ten minutes, by an alarm
 //   it sets itself (Clock, report Appendix E.15).
+// - The acceptor waits without a limit, `Tcp.acceptForever`, so the server
+//   stops by a kill: the program waits for its acceptor's end and then
+//   closes the listener, which no accept then waits on (report §6.9,
+//   Appendix E.18).
 //
-// Run it from this directory, and visit it from a second terminal:
+// With the package installed into Ernest by `ern install` of its archive,
+// run it from this directory:
 //
 //     ern build web_server.ern
-//     ern run web_server.erc
-//     curl -c jar -b jar http://127.0.0.1:8080/
+//     ern run web_server.erc visits.txt
+//
+// In a checkout, `make examples` writes build/examples/web_server.txt.
 //
 
 //
@@ -42,15 +57,49 @@ type SessionId = SessionId(Bytes)
 // Program
 //
 
-export fn main() : Unit = {
-    let sessions = spawn(fn() = sessionStore());
-    match Tcp.listen("127.0.0.1", 8080) {
-        Right(listener) -> {
-            Io.println("listening on 127.0.0.1:8080");
-            acceptor(sessions, listener)
+export fn main() : Unit receiving Down =
+    match Os.arguments {
+        [path] ->
+            match serveAndVisit(Path(path)) {
+                Right(Unit) ->
+                    Unit
+              | Left(cause) -> {
+                    Io.printlnError("web_server: \{cause}");
+                    Os.exit(1)
+                }
+            }
+      | _ -> {
+            Io.printlnError("usage: web_server PATH");
+            Os.exit(2)
         }
-      | Left(error) ->
-            Io.log("cannot listen: " <> Io.errorText(error))
+    }
+
+// The server started on a free port of the loopback, visited three times,
+// and stopped, and the visits' lines written to the path.
+fn serveAndVisit(path : Path) : Either(String, Unit) receiving Down = {
+    let sessions = spawn(fn() = sessionStore());
+    let listener <-
+        Either.mapLeft(Tcp.listen("127.0.0.1", 0),
+                       fn(error) = "cannot listen: " <> Io.errorText(error));
+    let port <- Either.mapLeft(Tcp.port(listener), fn(error) = "no port: " <> Io.errorText(error));
+    let server = Process.fromAddress(spawn(fn() = acceptor(sessions, listener)));
+    let visited = visits(port);
+    stop(server, listener);
+    let lines <- visited;
+    Either.mapLeft(Fs.write(path, String.toUtf8(String.join(lines, "\n") <> "\n"), 5000),
+                   fn(error) = {
+                       let errorText = Io.errorText(error);
+                       "cannot write \{path}: \{errorText}"
+                   })
+}
+
+// The acceptor killed, and once it has ended the listener closed, so that
+// no accept of its is answered or faults while the program ends.
+fn stop(server : Process, listener : Address(Tcp.ListenerMsg)) : Unit receiving Down = {
+    monitor(server, fn(down) = down);
+    kill(server);
+    receive {
+        Down(reason = _) -> Tcp.closeListener(listener)
     }
 }
 
@@ -110,6 +159,85 @@ fn handle(sessions : Address(SessionMsg), socket : Address(Tcp.SocketMsg)) : Uni
         }
       | Left(Http.Socket(_)) ->
             Tcp.close(socket) // no whole request arrived in time
+    }
+
+//
+// The client
+//
+
+// Three visits, the first with no cookie and the next two with the one the
+// first response set, each as its line: the status, its phrase and the body.
+fn visits(port : Int) : Either(String, List(String)) = {
+    let #(first, body) <- visit(port, None);
+    let setCookie <-
+        Either.fromOptional(Http.header(first.headers, "Set-Cookie"),
+                            "the first response set no cookie");
+    let cookie = cookiePair(setCookie);
+    let #(second, secondBody) <- visit(port, Some(cookie));
+    let #(third, thirdBody) <- visit(port, Some(cookie));
+    let firstLine <- visitLine(first, body);
+    let secondLine <- visitLine(second, secondBody);
+    let thirdLine <- visitLine(third, thirdBody);
+    Right([firstLine, secondLine, thirdLine])
+}
+
+// The cookie's name and value, the text of a `Set-Cookie` value up to its
+// first `;`, after which its attributes stand (RFC 6265 §4.1.1).
+fn cookiePair(setCookie : String) : String =
+    match String.splitOnce(setCookie, ";") {
+        Some(#(pair, _)) -> pair
+      | None -> setCookie
+    }
+
+// One visit on a connection of its own: a GET of `/`, with the cookie where
+// there is one, and the response and its body.
+fn visit(port : Int, cookie : Optional(String)) : Either(String, #(Http.Response, Bytes)) = {
+    let socket <-
+        Either.mapLeft(Tcp.connect("127.0.0.1", port, 5000),
+                       fn(error) = "cannot connect: " <> Io.errorText(error));
+    let cookieHeaders = match cookie {
+        Some(pair) -> [Http.Header(name = "Cookie", value = pair)]
+      | None -> []
+    };
+    let request =
+        Http.Request(method = "GET",
+                     target = "/",
+                     version = Http.http11,
+                     headers = [Http.Header(name = "Host", value = "127.0.0.1:\{port}"),
+                                Http.Header(name = "Connection", value = "close")]
+                         <> cookieHeaders);
+    let exchanged = exchange(socket, request);
+    Tcp.close(socket);
+    exchanged
+}
+
+// The request written, and the response's head and body read.
+fn exchange(socket : Address(Tcp.SocketMsg),
+            request : Http.Request) : Either(String, #(Http.Response, Bytes)) = {
+    let _ <-
+        Either.mapLeft(Http.writeRequest(socket, request, <<>>, 5000),
+                       fn(error) = "cannot send the request: " <> socketErrorText(error));
+    let #(response, carried) <-
+        Either.mapLeft(Http.readResponse(socket, <<>>, Http.defaultLimits, 5000),
+                       fn(error) = "cannot read the response's head: " <> socketErrorText(error));
+    let #(body, _) <-
+        Either.mapLeft(Http.readResponseBody(socket, carried, response, 65536, 5000),
+                       fn(error) = "cannot read the response's body: " <> socketErrorText(error));
+    Right(#(response, body))
+}
+
+// The status, the phrase IANA's registry gives it, and the body's text.
+fn visitLine(response : Http.Response, body : Bytes) : Either(String, String) = {
+    let text <- Either.fromOptional(String.fromUtf8(body), "the body is not UTF-8 text");
+    let status = response.status;
+    let phrase = Http.reason(status);
+    Right("\{status} \{phrase}: \{text}")
+}
+
+fn socketErrorText(error : Http.SocketError) : String =
+    match error {
+        Http.Protocol(error) -> Http.errorText(error)
+      | Http.Socket(error) -> Io.errorText(error)
     }
 
 //

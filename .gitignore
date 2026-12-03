@@ -5,6 +5,9 @@ build/
 # The packages package.conf names, each archive and what ern unpack made of it
 lib/
 
+# What erl/http/Makefile compiles the package's own Erlang into
+erl/http/ebin/
+
 # What make release stages its archive in
 stage/
 

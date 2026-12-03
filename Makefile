@@ -42,17 +42,17 @@
 #                 leaves the archives, the links under lib/, and what each
 #                 Erlang application under erl/ built
 
-NAME        = name
+NAME        = http
 # The program's own Erlang applications, each a submodule under erl/ of its
 # own name, in build order.
-ERL_DEPS    =
+ERL_DEPS    = http
 # What of erl/NAME/priv/ the archive and the installation carry, and nothing
 # else of it: files or directories under it, each at its own path there, or
 # . for the whole.
 ERL_PRIV    =
 # What each program of examples/ writes, named by make examples: the suffix of
 # the one path it is given.
-EXAMPLE_SUFFIX =
+EXAMPLE_SUFFIX = .txt
 # What the build writes under examples/, each directory: examples/build and
 # any the program's own targets write, which git ignores, make clean removes
 # and the documents leave out.

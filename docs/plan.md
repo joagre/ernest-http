@@ -6,12 +6,11 @@ Read *Where we are* first, then the milestones to come, in order; the table of m
 
 ## Where we are
 
-Begun from `ernest-template`; nothing is built yet. The first milestone is below.
+Begun from `ernest-template` at `v0.12.5`, with the library `Http` as Ernest 0.12.0 shipped it, which Ernest 0.13.0 drops; this repository holds it as the package `http`, on Ernest 0.13.0. The library is a package, its design, its shim under `erl/http/` and its tests its own, its examples run themselves, and `make test` passes. What remains is the first release, which waits on Ernest's.
 
-## Milestone 1: the first program
+## Milestone 1: the package `http`
 
-1. **What the program does**, stated in `README.md` and designed in `design.md`'s first sections, discussed with the user before any code.
-2. **`src/<name>.ern`**, its `main` and its first tests, `make test` green.
+1. **The first release, 0.1.0**, on Ernest 0.13.0, once Ernest's release is published and before ernest-httpd's, whose manifest will name `http`. `ern install` of its archive is tried first, which a candidate `ern` cannot make, since `make release` refuses a development build; then Ernest's session is told the commit and the archive's path, and runs the examples as the README says.
 
 ## Milestones
 

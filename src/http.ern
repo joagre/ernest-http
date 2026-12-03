@@ -16,8 +16,9 @@
 /// A program opens its connection with `Tcp`, and meets `Io.Error` there
 /// alone: every function here over a socket answers a `SocketError`.
 ///
-/// The library stands on every job's load path, so a program names it with
-/// no option (report Appendix G).
+/// The library is the package `http`. A program names it in its own
+/// `package.conf`, or `ern install` enters it into the installation, which a
+/// job started where there is no `package.conf` reads (report §11.9).
 ///
 /// **A head.** A line ends in a line feed, with or without a carriage return
 /// before it. A request's method and target and a header's name are kept as
@@ -78,8 +79,6 @@
 ///
 /// `Tcp` for the sockets the readers read, `Bytes` for what they answer,
 /// `Uri` for a target's components.
-///
-/// since 0.9.0
 
 /// A version of HTTP, `HTTP/1.0` being `Version(major = 1, minor = 0)`;
 /// `http11` is HTTP/1.1.
@@ -108,8 +107,6 @@ export type Version = Version(
 /// Http.http11
 /// // => Http.Version(major = 1, minor = 1)
 /// ```
-///
-/// since 0.10.0
 export let http11 : Version = Version(major = 1, minor = 1)
 
 /// A header: its name, which a reader keeps as written, and its value.
@@ -197,8 +194,6 @@ export type Limits = Limits(
 /// Http.defaultLimits
 /// // => Http.Limits(line = 8192, headers = 65536)
 /// ```
-///
-/// since 0.10.0
 export let defaultLimits : Limits = Limits(line = 8192, headers = 65536)
 
 /// Why a head or a body is refused.
@@ -252,8 +247,6 @@ export type Parsed(a) =
 /// Http.Socket(Io.Timeout)
 /// // => Http.Socket(Io.Timeout)
 /// ```
-///
-/// since 0.10.0
 export type SocketError =
     /// The head or the body read is refused, or a header's value written.
     Protocol(Error)
@@ -344,12 +337,12 @@ type Sender = Client | Server
 // heading's rest begins with.
 type Step(a) = Done(head : a, rest : Bytes) | Partway(Heading(a))
 
-// The host's reading of one line of a head (report Appendix G.11): the
-// bytes end inside it, `More`; it passes the size it is given before its
-// line feed, `TooLong`; a request line or a status line, with its version,
-// a status line's status, and the bytes after the line; a header line, by
-// its name and its value; the empty line, the head's end; or a line the
-// host cannot read.
+// The host's reading of one line of a head (design §2): the bytes end
+// inside it, `More`; it passes the size it is given before its line feed,
+// `TooLong`; a request line or a status line, with its version, a status
+// line's status, and the bytes after the line; a header line, by its name
+// and its value; the empty line, the head's end; or a line the host cannot
+// read.
 type Line =
     More
   | TooLong
@@ -366,13 +359,13 @@ type Line =
 // line's words, the target and the status's three digits, closing what the
 // host reads otherwise (E.0 rule 1).
 foreign fn readFirst(bytes : Bytes, size : Int) : Line =
-    "ern_http:read_first/2"
+    "http_head:read_first/2"
 
 // The host's `erlang:decode_packet` over a header line, as `readFirst`.
 foreign fn readField(bytes : Bytes, size : Int) : Line =
-    "ern_http:read_field/2"
+    "http_head:read_field/2"
 
-// Report Appendix G.11: the head a first line's reading leads to, or
+// design §5: the head a first line's reading leads to, or
 // `Incomplete`.
 fn parsed(first : Either(Error, Optional(Heading(a))), limits : Limits) : Either(Error, Parsed(a)) =
     match first {
@@ -388,10 +381,10 @@ fn parsed(first : Either(Error, Optional(Heading(a))), limits : Limits) : Either
             Left(error)
     }
 
-// Report Appendix G.11: the request line the bytes begin with, as the
-// request's heading, or `None` where the bytes end inside it. `skips` is
-// how many empty lines may still be skipped before it, as RFC 9112,
-// section 2.2 has a server skip one.
+// design §5: the request line the bytes begin with, as the request's
+// heading, or `None` where the bytes end inside it. `skips` is how many
+// empty lines may still be skipped before it, as RFC 9112, section 2.2
+// has a server skip one.
 //
 // The host reads a request line without a version as HTTP/0.9's, `GET
 // HTTP/1.1` among them, whose target it takes for `HTTP/1.1`, and reads a
@@ -446,12 +439,12 @@ fn requestHeading(bytes : Bytes,
             Left(Malformed)
     }
 
-// Report Appendix G.11: the status line the bytes begin with, as the
-// response's heading, or `None` where the bytes end inside it. The host
-// reads a status of any count of digits, `0200` as 200, so the line's
-// second word is read again as the three digits RFC 9112, section 4
-// writes, and its phrase is dropped: the status's is `reason`'s. A line the
-// host cannot read is held to the line's limit, as a request's is.
+// design §5: the status line the bytes begin with, as the response's
+// heading, or `None` where the bytes end inside it. The host reads a status
+// of any count of digits, `0200` as 200, so the line's second word is read
+// again as the three digits RFC 9112, section 4 writes, and its phrase is
+// dropped: the status's is `reason`'s. A line the host cannot read is held
+// to the line's limit, as a request's is.
 fn responseHeading(bytes : Bytes, limits : Limits) : Either(Error, Optional(Heading(Response))) =
     if Bytes.isEmpty(bytes) then
         Right(None)
@@ -481,11 +474,11 @@ fn responseHeading(bytes : Bytes, limits : Limits) : Either(Error, Optional(Head
             Left(Malformed)
     }
 
-// Report Appendix G.11: the header lines from the heading's rest on, to the
-// empty line that ends the head, each line within the line's limit and all
-// of them, their line endings counted, within the headers'. The host
-// answers a header line once the byte after it shows that the next line is
-// no continuation of it.
+// design §5: the header lines from the heading's rest on, to the empty line
+// that ends the head, each line within the line's limit and all of them,
+// their line endings counted, within the headers'. The host answers a
+// header line once the byte after it shows that the next line is no
+// continuation of it.
 //
 // A header line may take the headers' limit less what the lines before it
 // took, or the line's limit where that is less, so that the host refuses it
@@ -528,14 +521,14 @@ fn headerLines(heading : Heading(a), limits : Limits) : Either(Error, Step(a)) =
     }
 }
 
-// Report Appendix G.11: whether the header line the bytes end with is
-// refused whatever follows it. The host holds its verdict on a line, a
-// refusal too, until the byte after it shows that no fold follows; so a
-// line whose line feed has come is read once more with a byte after it
-// that begins no fold, and is refused at once, not at the deadline, where
-// the host cannot read it or `headerOf` refuses it. A fold after it would
-// not save it: it keeps the name, and the value's bytes before it, which
-// hold what `headerOf` refused.
+// design §5: whether the header line the bytes end with is refused
+// whatever follows it. The host holds its verdict on a line, a refusal
+// too, until the byte after it shows that no fold follows; so a line
+// whose line feed has come is read once more with a byte after it that
+// begins no fold, and is refused at once, not at the deadline, where the
+// host cannot read it or `headerOf` refuses it. A fold after it would not
+// save it: it keeps the name, and the value's bytes before it, which hold
+// what `headerOf` refused.
 fn isRefusedAhead(bytes : Bytes, size : Int, sender : Sender) : Bool =
     Bytes.contains(bytes, <<'\n':utf8>>)
         && match readField(bytes <> <<'X':utf8>>, size) {
@@ -544,13 +537,13 @@ fn isRefusedAhead(bytes : Bytes, size : Int, sender : Sender) : Bool =
           | _ -> false
         }
 
-// Report Appendix G.11: a header by its name as written and its value
-// without the spaces and tabs around it, which RFC 9112, section 5.1 leaves
-// out of the value and the host keeps after it. A header the host reads
-// with no name is refused, as is a value holding a carriage return or a
-// line feed, which a request's header folded over two lines holds, or a
-// NUL, which RFC 9110, section 5.5 has a recipient refuse, or one that is
-// not UTF-8, which no `String` holds. A server's value is unfolded first.
+// design §5: a header by its name as written and its value without the
+// spaces and tabs around it, which RFC 9112, section 5.1 leaves out of the
+// value and the host keeps after it. A header the host reads with no name
+// is refused, as is a value holding a carriage return or a line feed, which
+// a request's header folded over two lines holds, or a NUL, which RFC 9110,
+// section 5.5 has a recipient refuse, or one that is not UTF-8, which no
+// `String` holds. A server's value is unfolded first.
 fn headerOf(name : String, value : Bytes, sender : Sender) : Optional(Header) =
     if name == "" then
         None
@@ -596,9 +589,9 @@ fn isPlain(bytes : Bytes) : Bool =
 fn trimmed(bytes : Bytes) : Bytes =
     trimmedEnd(trimmedStart(bytes))
 
-// Report Appendix G.11: the text without the spaces and tabs before and
-// after it, the section's white space, which `trimmed` takes off its bytes.
-// What is left of UTF-8 is UTF-8, so the decoding loses nothing.
+// design §7: the text without the white space before and after it, the
+// spaces and tabs the design's glossary names, which `trimmed` takes off its
+// bytes. What is left of UTF-8 is UTF-8, so the decoding loses nothing.
 fn trimmedText(text : String) : String =
     String.fromUtf8Lossy(trimmed(String.toUtf8(text)))
 
@@ -704,7 +697,7 @@ fn isStatus(word : Bytes) : Bool =
 fn isDigit(byte : Int) : Bool =
     byte >= 0x30 && byte <= 0x39
 
-// Report Appendix G.11: whether a target is written in the visible ASCII
+// design §5: whether a target is written in the visible ASCII
 // characters, so that a raw UTF-8 byte is refused.
 fn isTarget(bytes : Bytes) : Bool =
     match bytes {
@@ -744,7 +737,7 @@ export fn readRequest(socket : Address(Tcp.SocketMsg),
                       limits : Limits,
                       ms : Int) : Either(SocketError, #(Request, Bytes)) = {
     let deadline = Clock.monotonic() + ms;
-    readHead(HeadReading(=socket,
+    readHead(HeadReading(read = fn(ms) = Tcp.read(socket, ms),
                          =deadline,
                          =limits,
                          first = fn(bytes) = requestHeading(bytes, limits, 1)),
@@ -785,24 +778,26 @@ export fn readResponse(socket : Address(Tcp.SocketMsg),
                        limits : Limits,
                        ms : Int) : Either(SocketError, #(Response, Bytes)) = {
     let deadline = Clock.monotonic() + ms;
-    readHead(HeadReading(=socket,
+    readHead(HeadReading(read = fn(ms) = Tcp.read(socket, ms),
                          =deadline,
                          =limits,
                          first = fn(bytes) = responseHeading(bytes, limits)),
              carried)
 }
 
-// What reads a head: its socket, the deadline on the monotonic clock, the
-// limits, and the reading of a request's first line or a response's.
-type HeadReading(a) =
-    HeadReading(socket : Address(Tcp.SocketMsg),
-                deadline : Int,
-                limits : Limits,
-                first : (Bytes) -> Either(Error, Optional(Heading(a))))
+// What reads a head: its read, given the milliseconds left and answering
+// the bytes that come next, `Tcp.read` over a socket; the deadline on the
+// monotonic clock; the limits; and the reading of a request's first line
+// or a response's.
+type HeadReading(a) = HeadReading(
+    // a function, so that a case can give the reader one piece to each read
+    read : (Int) -> Either(Io.Error, Bytes),
+    deadline : Int,
+    limits : Limits,
+    first : (Bytes) -> Either(Error, Optional(Heading(a))))
 
-// Report Appendix G.11: the head the bytes begin with, read on from the
-// socket while it is incomplete, each read given what is left until the
-// deadline.
+// design §8: the head the bytes begin with, read on while it is
+// incomplete, each read given what is left until the deadline.
 //
 // A line is read again only where its reading can answer otherwise than
 // the last: where the new bytes hold a line feed, which may end it, or
@@ -824,8 +819,7 @@ fn readHead(reading : HeadReading(a), bytes : Bytes) : Either(SocketError, #(a, 
             Left(Protocol(error))
     }
 
-// The head the header lines lead to, read on from the socket while they
-// stop partway.
+// The head the header lines lead to, read on while they stop partway.
 fn readHeaderLines(reading : HeadReading(a),
                    step : Either(Error, Step(a))) : Either(SocketError, #(a, Bytes)) =
     match step {
@@ -840,12 +834,12 @@ fn readHeaderLines(reading : HeadReading(a),
             Left(Protocol(error))
     }
 
-// The bytes with what the socket answers after them, read on until the new
-// bytes hold a line feed or the bytes reach `passing`.
+// The bytes with what the reading's read answers after them, read on until
+// the new bytes hold a line feed or the bytes reach `passing`.
 fn readOn(reading : HeadReading(a), bytes : Bytes, passing : Int) : Either(SocketError, Bytes) = {
-    let more <- received(reading.socket, bytes, reading.deadline);
-    let read = Bytes.drop(more, Bytes.size(bytes));
-    if Bytes.contains(read, <<'\n':utf8>>) || Bytes.size(more) >= passing then
+    let more <- received(reading.read, bytes, reading.deadline);
+    let arrived = Bytes.drop(more, Bytes.size(bytes));
+    if Bytes.contains(arrived, <<'\n':utf8>>) || Bytes.size(more) >= passing then
         Right(more)
     else
         readOn(reading, more, passing)
@@ -862,19 +856,20 @@ fn firstPassing(bytes : Bytes, limits : Limits) : Int =
     else
         limits.line
 
-// The bytes with what the socket answers next after them, waiting until the
-// deadline at most. A deadline passed is a timeout, as a wait given no time
-// is (report Appendix E.0, shape rule 8), though the socket holds bytes
-// that have arrived, which a read given no time answers: so a client that
-// keeps sending meets the deadline too.
-fn received(socket : Address(Tcp.SocketMsg),
+// The bytes with what `read` answers next after them, `read` given the
+// milliseconds until the deadline, as `Tcp.read` waits on a socket. A
+// deadline passed is a timeout, as a wait given no time is (report Appendix
+// E.0, shape rule 8), though a socket holds bytes that have arrived, which
+// a read given no time answers: so a client that keeps sending meets the
+// deadline too.
+fn received(read : (Int) -> Either(Io.Error, Bytes),
             bytes : Bytes,
             deadline : Int) : Either(SocketError, Bytes) = {
     let ms = deadline - Clock.monotonic();
     if ms <= 0 then
         Left(Socket(Io.Timeout))
-    else match Tcp.read(socket, ms) {
-        Right(read) -> Right(bytes <> read)
+    else match read(ms) {
+        Right(arrived) -> Right(bytes <> arrived)
       | Left(error) -> Left(Socket(error))
     }
 }
@@ -940,7 +935,7 @@ export fn readRequestBody(socket : Address(Tcp.SocketMsg),
                           request : Request,
                           limit : Int,
                           ms : Int) : Either(SocketError, #(Bytes, Bytes)) =
-    readBody(socket, carried, request.headers, limit, ms, Client)
+    readBody(fn(ms) = Tcp.read(socket, ms), carried, request.headers, limit, ms, Client)
 
 /// The body of `response`, which `socket` sends after the bytes `carried`,
 /// read within `ms` milliseconds, and the bytes read after it; at most
@@ -966,17 +961,19 @@ export fn readResponseBody(socket : Address(Tcp.SocketMsg),
     if isBodiless(response.status) then
         Right(#(<<>>, carried))
     else
-        readBody(socket, carried, response.headers, limit, ms, Server)
+        readBody(fn(ms) = Tcp.read(socket, ms), carried, response.headers, limit, ms, Server)
 
-// Report Appendix G.11: the body the headers frame as its sender's, and the
-// bytes after it.
-fn readBody(socket : Address(Tcp.SocketMsg),
+// design §9: the body the headers frame as its sender's, and the bytes
+// after it, read from the carried bytes and then by `read`, which is given
+// the milliseconds left and answers the bytes that come next, `Tcp.read`
+// over a socket.
+fn readBody(read : (Int) -> Either(Io.Error, Bytes),
             carried : Bytes,
             headers : List(Header),
             limit : Int,
             ms : Int,
             sender : Sender) : Either(SocketError, #(Bytes, Bytes)) = {
-    let reading = Reading(=socket, =limit, deadline = Clock.monotonic() + ms);
+    let reading = Reading(=read, =limit, deadline = Clock.monotonic() + ms);
     match framing(headers, sender) {
         Right(Chunked) ->
             chunks(reading, carried, 0, <<>>)
@@ -992,17 +989,21 @@ fn readBody(socket : Address(Tcp.SocketMsg),
     }
 }
 
-// What reads a body: its socket, the most bytes the body may come to, and
-// the deadline on the monotonic clock.
-type Reading = Reading(socket : Address(Tcp.SocketMsg), limit : Int, deadline : Int)
+// What reads a body: its read, as a head's reading has it, the most bytes
+// the body may come to, and the deadline on the monotonic clock.
+type Reading = Reading(
+    // a function, so that a case can give the reader one piece to each read
+    read : (Int) -> Either(Io.Error, Bytes),
+    limit : Int,
+    deadline : Int)
 
 // What frames a body (RFC 9112, section 6.3).
 type Framing = Chunked | Length(Int) | ToClose
 
-// Report Appendix G.11, RFC 9112, sections 6.1 and 6.3: a transfer coding
-// frames the body, its last coding deciding how, and the field's codings are
-// its `elements`, however many lines carry them; a quoted string that does
-// not end in a line, a `Content-Length` beside it, or `chunked` named twice,
+// design §9, RFC 9112, sections 6.1 and 6.3: a transfer coding frames the
+// body, its last coding deciding how, and the field's codings are its
+// `elements`, however many lines carry them; a quoted string that does not
+// end in a line, a `Content-Length` beside it, or `chunked` named twice,
 // frames none that can be read. Every `Content-Length` names one decimal
 // number, the same. Where neither field frames the body, a request has none,
 // and a response's runs to the close.
@@ -1098,7 +1099,7 @@ fn trailers(reading : Reading, bytes : Bytes, consumed : Int) : Either(SocketErr
 
 // The line the bytes begin with, without its line feed and a carriage
 // return before it, the bytes after it, and the body's bytes consumed with
-// it, read on from the socket until its line feed comes, within the limit.
+// it, read on until its line feed comes, within the limit.
 fn line(reading : Reading,
         bytes : Bytes,
         consumed : Int) : Either(SocketError, #(Bytes, Bytes, Int)) =
@@ -1114,20 +1115,20 @@ fn line(reading : Reading,
             if consumed + Bytes.size(bytes) > reading.limit then
                 Left(Protocol(BodyTooLarge))
             else {
-                let more <- received(reading.socket, bytes, reading.deadline);
+                let more <- received(reading.read, bytes, reading.deadline);
                 line(reading, more, consumed)
             }
     }
 
-// The first `count` bytes and the bytes after them, read on from the socket
-// until there are as many.
+// The first `count` bytes and the bytes after them, read on until there are
+// as many.
 fn firstBytes(reading : Reading,
               bytes : Bytes,
               count : Int) : Either(SocketError, #(Bytes, Bytes)) =
     if Bytes.size(bytes) >= count then
         Right(#(Bytes.slice(bytes, 0, count), Bytes.drop(bytes, count)))
     else {
-        let more <- received(reading.socket, bytes, reading.deadline);
+        let more <- received(reading.read, bytes, reading.deadline);
         firstBytes(reading, more, count)
     }
 
@@ -1136,7 +1137,7 @@ fn firstBytes(reading : Reading,
 fn toClose(reading : Reading, bytes : Bytes) : Either(SocketError, #(Bytes, Bytes)) =
     if Bytes.size(bytes) > reading.limit then
         Left(Protocol(BodyTooLarge))
-    else match received(reading.socket, bytes, reading.deadline) {
+    else match received(reading.read, bytes, reading.deadline) {
         Right(more) -> toClose(reading, more)
       | Left(Socket(Io.Closed)) -> Right(#(bytes, <<>>))
       | Left(error) -> Left(error)
@@ -1165,11 +1166,9 @@ fn toClose(reading : Reading, bytes : Bytes) : Either(SocketError, #(Bytes, Byte
 /// Http.errorText(Http.BodyTooLarge)
 /// // => "body too large"
 /// ```
-///
-/// since 0.13.0
 export fn errorText(error : Error) : String =
-    // Report Appendix G.11: a clause for each constructor and no other, so
-    // that a constructor added has words before the module compiles.
+    // design §10: a clause for each constructor and no other, so that a
+    // constructor added has words before the module compiles.
     match error {
         Malformed -> "malformed"
       | LineTooLong -> "line too long"
@@ -1243,8 +1242,6 @@ fn isNamed(header : Header, lowered : String) : Bool =
 ///               "If-None-Match")
 /// // => ["W/\"a,b\"", "\"c\""]
 /// ```
-///
-/// since 0.11.0
 export fn elements(fields : List(Header), name : String) : List(String) =
     List.flatMap(headers(fields, name), fn(value) = partedValue(value).elements)
 
@@ -1252,11 +1249,11 @@ export fn elements(fields : List(Header), name : String) : List(String) =
 // which the framing refuses.
 type Parted = Parted(elements : List(String), quoteUnended : Bool)
 
-// Report Appendix G.11: one value parted, read in one pass over its bytes. A
-// byte stands for a character, since a comma, a quote, a backslash, a space
-// and a tab are each one byte of UTF-8, and no other character's bytes hold
-// one; where a backslash takes the first byte of a longer character, its
-// other bytes are none of those.
+// design §7: one value parted, read in one pass over its bytes. A byte
+// stands for a character, since a comma, a quote, a backslash, a space and a
+// tab are each one byte of UTF-8, and no other character's bytes hold one;
+// where a backslash takes the first byte of a longer character, its other
+// bytes are none of those.
 fn partedValue(value : String) : Parted = {
     let bytes = String.toUtf8(value);
     parted(bytes, 0, bytes, [])
@@ -1307,14 +1304,12 @@ fn kept(element : Bytes, size : Int, acc : List(String)) : List(String) = {
 ///               Http.Header(name = "cookie", value = "lang=sv")])
 /// // => [#("theme", "dark"), #("sid", "\"a=b\""), #("lang", "sv")]
 /// ```
-///
-/// since 0.10.0
 export fn cookies(fields : List(Header)) : List(#(String, String)) =
     List.flatMap(headers(fields, "Cookie"),
                  fn(value) = List.filterMap(String.split(value, ";"), cookiePair))
 
-// Report Appendix G.11: a part of a `Cookie` value as the cookie's name and
-// its value, each trimmed; `None` where the part has no `=` or no name.
+// design §7: a part of a `Cookie` value as the cookie's name and its value,
+// each trimmed; `None` where the part has no `=` or no name.
 fn cookiePair(part : String) : Optional(#(String, String)) =
     Optional.andThen(String.splitOnce(part, "="), fn(#(name, value)) = {
         let name = trimmedText(name);
@@ -1331,8 +1326,6 @@ fn cookiePair(part : String) : Optional(#(String, String)) =
 /// Http.cookie([Http.Header(name = "Cookie", value = "sid=31d4d96e; theme=dark")], "sid")
 /// // => Some("31d4d96e")
 /// ```
-///
-/// since 0.10.0
 export fn cookie(headers : List(Header), name : String) : Optional(String) =
     Optional.map(List.find(cookies(headers), fn(#(found, _)) = found == name),
                  fn(#(_, value)) = value)
@@ -1421,8 +1414,6 @@ export fn cookie(headers : List(Header), name : String) : Optional(String) =
 /// }
 /// // => Some(Uri.Authority(userinfo = Some("user"), host = "", port = None))
 /// ```
-///
-/// since 0.10.0
 export fn target(request : Request) : Optional(Uri.Reference) = {
     let text = request.target;
     if request.method == "CONNECT" then
@@ -1460,10 +1451,10 @@ fn absoluteForm(text : String) : Optional(Uri.Reference) =
       | _ -> None
     }
 
-// Report Appendix G.11: an absolute form with its path and its query
-// encoded. The scheme ends at the first `:`, and the authority after it
-// runs from `//` to the first `/`, `?` or `#`; both are kept as written. A
-// text with no `:` has no scheme, which `absoluteForm` refuses.
+// design §6: an absolute form with its path and its query encoded. The
+// scheme ends at the first `:`, and the authority after it runs from `//`
+// to the first `/`, `?` or `#`; both are kept as written. A text with no
+// `:` has no scheme, which `absoluteForm` refuses.
 fn pathEncoded(text : String) : String =
     match String.splitOnce(text, ":") {
         Some(#(scheme, rest)) ->
@@ -1484,10 +1475,9 @@ fn pathEncoded(text : String) : String =
             text
     }
 
-// Report Appendix G.11: the characters of a path and a query with each
-// that `encoding` names percent-encoded. A `%` before two hexadecimal
-// digits begins an encoding and is kept with them; any other `%` is encoded
-// as `%25`.
+// design §6: the characters of a path and a query with each that `encoding`
+// names percent-encoded. A `%` before two hexadecimal digits begins an
+// encoding and is kept with them; any other `%` is encoded as `%25`.
 fn encoded(chars : List(Char)) : List(Char) =
     match chars {
         '%' :: high :: low :: rest when isHexadecimal(high) && isHexadecimal(low) ->
@@ -1573,8 +1563,6 @@ fn encoding(char : Char) : Optional(#(Char, Char)) =
 /// }
 /// // => Some("/srv/docs/index.html")
 /// ```
-///
-/// since 0.11.0
 export fn filePath(request : Request, root : Path) : Optional(Path) = {
     let reference <- target(request);
     // RFC 9110, section 4.2.3: an `OPTIONS` of an empty path asks of the
@@ -1588,9 +1576,9 @@ export fn filePath(request : Request, root : Path) : Optional(Path) = {
     if List.isEmpty(segments) then Some(root) else Path.under(root, Path.join(segments))
 }
 
-// Report Appendix G.11, G.12: the segments decoded, in order, or `None`
-// where one does not decode, or its octets hold a separator of the path
-// syntax (report Appendix E.14) or U+0000, or are not UTF-8.
+// design §6, report Appendix G.12: the segments decoded, in order, or
+// `None` where one does not decode, or its octets hold a separator of
+// the path syntax (report Appendix E.14) or U+0000, or are not UTF-8.
 fn decodedSegments(encoded : List(String), acc : List(String)) : Optional(List(String)) =
     match encoded {
         [] ->
@@ -1715,14 +1703,14 @@ fn written(first : String, headers : List(Header), body : Bytes) : Bytes = {
     String.toUtf8(String.join(first :: lines <> ["", ""], "\r\n")) <> body
 }
 
-// Report Appendix G.11: faults the writer, as a program's own error, where
-// the status would not read back, as `parseResponse` reads it: one that is
-// not three digits, from 100 to 999.
+// design §11: faults the writer, as a program's own error, where the
+// status would not read back, as `parseResponse` reads it: one that is not
+// three digits, from 100 to 999.
 fn checkStatus(status : Int) : Unit =
     if status < 100 || status > 999 then fault("the status \{status} is not three digits") else Unit
 
-// Report Appendix G.11: faults the writer, as a program's own error, where
-// a body is given with a status that has none, 1xx, 204 or 304.
+// design §11: faults the writer, as a program's own error, where a body is
+// given with a status that has none, 1xx, 204 or 304.
 fn checkBodiless(status : Int, body : Bytes) : Unit =
     if isBodiless(status) && !Bytes.isEmpty(body) then {
         let size = Bytes.size(body);
@@ -1730,17 +1718,17 @@ fn checkBodiless(status : Int, body : Bytes) : Unit =
     } else
         Unit
 
-// Report Appendix G.11: faults the writer, as a program's own error, where
-// the method would not read back, as `parseRequest` reads it: one that is
-// no token, an empty one among them.
+// design §11: faults the writer, as a program's own error, where the
+// method would not read back, as `parseRequest` reads it: one that is no
+// token, an empty one among them.
 fn checkMethod(method : String) : Unit =
     if isToken(String.toUtf8(method)) then
         Unit
     else
         fault("the method " <> Io.show(method) <> " is no token")
 
-// Report Appendix G.11: faults the writer, as a program's own error, where
-// the target would not read back, as `parseRequest` reads it: one that is
+// design §11: faults the writer, as a program's own error, where the
+// target would not read back, as `parseRequest` reads it: one that is
 // empty, or holds a character outside U+0021 to U+007E, the visible ASCII
 // characters.
 fn checkTarget(target : String) : Unit =
@@ -1752,10 +1740,9 @@ fn checkTarget(target : String) : Unit =
     else
         Unit
 
-// Report Appendix G.11: faults the writer, as a program's own error, where
-// the header would break the head: a name that is no token (RFC 9110,
-// section 5.6.2), or a value holding a carriage return, a line feed or
-// U+0000.
+// design §11: faults the writer, as a program's own error, where the
+// header would break the head: a name that is no token (RFC 9110, section
+// 5.6.2), or a value holding a carriage return, a line feed or U+0000.
 fn checkHeader(header : Header) : Unit =
     if !isToken(String.toUtf8(header.name)) then
         fault("the header name " <> Io.show(header.name) <> " is no token")
@@ -1766,9 +1753,9 @@ fn checkHeader(header : Header) : Unit =
     } else
         Unit
 
-// Report Appendix G.11: whether the header's value holds no carriage
-// return, line feed or U+0000, which `parseRequest` and `parseResponse`
-// would refuse, and which a writer answers as `Protocol(Malformed)`.
+// design §11: whether the header's value holds no carriage return, line
+// feed or U+0000, which `parseRequest` and `parseResponse` would
+// refuse, and which a writer answers as `Protocol(Malformed)`.
 fn isPlainValue(header : Header) : Bool =
     isPlain(String.toUtf8(header.value))
 
@@ -1805,8 +1792,6 @@ fn isTokenByte(byte : Int) : Bool =
 /// #(String.fromUtf8(Http.chunk(String.toUtf8("Hello, world"))), String.fromUtf8(Http.chunk(<<>>)))
 /// // => #(Some("C\r\nHello, world\r\n"), Some("0\r\n\r\n"))
 /// ```
-///
-/// since 0.10.0
 export fn chunk(bytes : Bytes) : Bytes =
     String.toUtf8(Int.toStringBase(Bytes.size(bytes), 16) <> "\r\n")
         <> bytes
@@ -1842,8 +1827,6 @@ export fn chunk(bytes : Bytes) : Bytes =
 ///
 /// post
 /// ```
-///
-/// since 0.10.0
 export fn writeRequest(socket : Address(Tcp.SocketMsg),
                        request : Request,
                        body : Bytes,
@@ -1882,8 +1865,6 @@ export fn writeRequest(socket : Address(Tcp.SocketMsg),
 ///
 /// notFound
 /// ```
-///
-/// since 0.10.0
 export fn writeResponse(socket : Address(Tcp.SocketMsg),
                         response : Response,
                         body : Bytes,
@@ -1917,8 +1898,6 @@ export fn writeResponse(socket : Address(Tcp.SocketMsg),
 ///
 /// stream
 /// ```
-///
-/// since 0.10.0
 export fn writeChunk(socket : Address(Tcp.SocketMsg),
                      bytes : Bytes,
                      ms : Int) : Either(SocketError, Unit) =
@@ -1952,8 +1931,6 @@ export fn writeChunk(socket : Address(Tcp.SocketMsg),
 ///
 /// writePieces
 /// ```
-///
-/// since 0.13.0
 export fn writeBody(socket : Address(Tcp.SocketMsg),
                     bytes : Bytes,
                     ms : Int) : Either(SocketError, Unit) =
@@ -2070,9 +2047,9 @@ export fn date(time : Int) : String =
                     " ")
     }
 
-// Report Appendix G.11: the first millisecond of the year 10000 and of the
-// year 0, in milliseconds since the epoch, the bounds of the years
-// IMF-fixdate writes in four digits.
+// design §12: the first millisecond of the year 10000 and of the year 0,
+// in milliseconds since the epoch, the bounds of the years IMF-fixdate
+// writes in four digits.
 let year10000 = 253402300800000
 
 let yearZero = -62167219200000
@@ -2124,9 +2101,9 @@ export fn parseDate(text : String) : Optional(Int) =
             None
     }
 
-// Report Appendix G.11: the time of the date and the time of day, where
-// `write` writes it as `text` is written, which holds the text to its form
-// whole, its digits, its spacing and its day of the week.
+// design §12: the time of the date and the time of day, where `write`
+// writes it as `text` is written, which holds the text to its form whole,
+// its digits, its spacing and its day of the week.
 fn readDate(text : String,
             civil : Optional(Time.Civil),
             write : (Int) -> String) : Optional(Int) = {
@@ -2151,9 +2128,9 @@ fn civilOf(year : Optional(Int),
     Some(Time.Civil(=year, =month, =day, =hour, =minute, =second))
 }
 
-// Report Appendix G.11: a year of four ASCII digits, as IMF-fixdate and
-// asctime write it; a sign, which `String.toInt` reads, is no digit, so a
-// year before 0 never reaches `date`, which faults on one.
+// design §12: a year of four ASCII digits, as IMF-fixdate and asctime
+// write it; a sign, which `String.toInt` reads, is no digit, so a year
+// before 0 never reaches `date`, which faults on one.
 fn fourDigits(year : String) : Optional(Int) =
     if String.size(year) == 4 && List.all(String.toList(year), Char.isAsciiDigit) then
         String.toInt(year)
@@ -2271,14 +2248,14 @@ let hello =
                        Header(name = "Host", value = "www.example.com"),
                        Header(name = "Accept-Language", value = "en, mi")])
 
-// report Appendix G.11
+// design §1
 let rfcRequest =
     Test.Case(name = "RFC 9110's example request is read, its headers in their order",
               run = fn() =
                   Test.equal(parseRequest(String.toUtf8(helloText), defaultLimits),
                              Right(Parsed(head = hello, rest = <<>>))))
 
-// report Appendix G.11
+// design §1
 let rfcResponse =
     Test.Case(name = "RFC 9110's example response is read, its phrase dropped", run = fn() = {
         let text =
@@ -2298,7 +2275,7 @@ let rfcResponse =
                                 rest = String.toUtf8("Hello"))))
     })
 
-// report Appendix G.11: written with the code.
+// design §3: written with the code.
 let namedValues =
     Test.Case(name = "http11 writes HTTP/1.1, and defaultLimits lets in a line of 8192 bytes",
               run = fn() = {
@@ -2315,7 +2292,7 @@ let namedValues =
                              #(Some("HTTP/1.1 204 No Content\r\n\r\n"), true, Left(LineTooLong)))
               })
 
-// report Appendix G.11
+// design §4
 let targetForms =
     Test.Case(name = "RFC 9112's four forms of a target are kept as written", run = fn() = {
         let lines =
@@ -2350,7 +2327,7 @@ fn placedOf(method : String, text : String) : Optional(String) = {
 fn pathAndQuery(path : String, query : Optional(String)) : Uri.Reference =
     Uri.Reference(scheme = None, authority = None, =path, =query, fragment = None)
 
-// report Appendix G.11: RFC 9112's examples of the four forms, section 3.2.
+// design §6: RFC 9112's examples of the four forms, section 3.2.
 let targetRead = Test.Case(name = "a target is read in its form by the method", run = fn() = {
     let absolute = "http://www.example.org/pub/WWW/TheProject.html";
     Test.equal([targetOf("GET", "/where?q=now"),
@@ -2377,7 +2354,7 @@ let targetRead = Test.Case(name = "a target is read in its form by the method", 
                 Some(pathAndQuery("/", None))])
 })
 
-// report Appendix G.11: written with the code.
+// design §6: written with the code.
 let originSlashes =
     Test.Case(name = "an origin-form target that begins with // is a path",
               run = fn() =
@@ -2386,7 +2363,7 @@ let originSlashes =
                               Some(pathAndQuery("//", None)),
                               Some(pathAndQuery("/a//b", None))]))
 
-// report Appendix G.11
+// design §6
 let noForm =
     Test.Case(name = "a target of no form, one with a fragment among them, is None",
               run = fn() =
@@ -2410,8 +2387,8 @@ let noForm =
 fn pathAndQueryOf(text : String) : Optional(#(String, Optional(String))) =
     Optional.map(targetOf("GET", text), fn(reference) = #(reference.path, reference.query))
 
-// report Appendix G.11: each character RFC 3986 writes in no path and no
-// query, raw in each, as a browser sends some of them
+// design §6: each character RFC 3986 writes in no path and no query, raw
+// in each, as a browser sends some of them
 let rawCharacters =
     Test.Case(name = "each character RFC 3986 writes in no path and no query is read encoded",
               run = fn() =
@@ -2429,7 +2406,7 @@ let rawCharacters =
                               Some(#("/%7C", Some("%7C"))),
                               Some(#("/%7D", Some("%7D")))]))
 
-// report Appendix G.11, Appendix G.12: the targets a browser sends raw, a
+// design §6, report Appendix G.12: the targets a browser sends raw, a
 // query's brackets and braces and a path's brackets, read encoded, and
 // decoded as the browser wrote them
 let browserTargets =
@@ -2449,9 +2426,9 @@ let browserTargets =
                       Some(#(Some(String.toUtf8("/a[b]")), None))]))
     })
 
-// report Appendix G.11: an authority is read as written, an IP literal's
-// brackets among it, in an absolute form and in CONNECT's, and an absolute
-// form's path and query after it encoded, one with no authority among them
+// design §6: an authority is read as written, an IP literal's brackets
+// among it, in an absolute form and in CONNECT's, and an absolute form's
+// path and query after it encoded, one with no authority among them
 let literalAuthority =
     Test.Case(name = "an authority's IP literal is kept, and the path and query after it encoded",
               run = fn() =
@@ -2478,8 +2455,8 @@ let literalAuthority =
                                                  query = None,
                                                  fragment = None))]))
 
-// report Appendix G.11: a `%` before no two hexadecimal digits is read as
-// `%25`, and one before two, in either case, is kept with them
+// design §6: a `%` before no two hexadecimal digits is read as `%25`, and
+// one before two, in either case, is kept with them
 let lonePercent =
     Test.Case(name = "a % that begins no encoding is read as %25",
               run = fn() =
@@ -2492,9 +2469,9 @@ let lonePercent =
                               Some(#("/%7b%7B", None)),
                               Some(#("/%25%41", None))]))
 
-// report Appendix G.12, G.11: each segment of the path a target is read
-// with decodes, since each `%` there begins an encoding; written after the
-// code.
+// report Appendix G.12, design §6: each segment of the path a target is
+// read with decodes, since each `%` there begins an encoding; written
+// after the code.
 let segmentsDecode = Test.Case(name = "each segment of a target's path decodes", run = fn() = {
     let segments =
         fn(text) =
@@ -2512,7 +2489,7 @@ let segmentsDecode = Test.Case(name = "each segment of a target's path decodes",
                       Some(String.toUtf8("café"))])])
 })
 
-// report Appendix G.11
+// design §5
 let lineFeeds =
     Test.Case(name = "a line may end in a line feed alone",
               run = fn() =
@@ -2520,7 +2497,7 @@ let lineFeeds =
                                           defaultLimits),
                              Right(Parsed(head = hello, rest = <<>>))))
 
-// report Appendix G.11
+// design §5
 let versions =
     Test.Case(name = "a version is read as written",
               run = fn() =
@@ -2534,7 +2511,7 @@ let versions =
                               Some(Version(major = 1, minor = 0)),
                               Some(Version(major = 0, minor = 9))]))
 
-// report Appendix G.11
+// design §5
 let pipelined =
     Test.Case(name = "two requests sent at once: the second is the bytes after the first's head",
               run = fn() = {
@@ -2548,7 +2525,7 @@ let pipelined =
                   }
               })
 
-// report Appendix G.11
+// design §5
 let everyPrefix =
     Test.Case(name = "every part of a head short of its empty line is incomplete", run = fn() = {
         let bytes = String.toUtf8(helloText);
@@ -2559,7 +2536,7 @@ let everyPrefix =
                    [])
     })
 
-// report Appendix G.11
+// design §5
 let malformed =
     Test.Case(name = "a head the host cannot read, or Ernest refuses, is malformed", run = fn() = {
         let texts =
@@ -2605,11 +2582,11 @@ let malformed =
                      [Left(Malformed), Left(Malformed)]))
     })
 
-// report Appendix G.11: a request line's words, and a status line's, are
-// parted at runs of spaces and tabs, the phrase after a status dropped,
-// an empty one among them, and a method, a target and a header's name are
-// read as the client wrote them, where the host reads a name it knows as
-// its own atom and recapitalizes one it does not.
+// design §5: a request line's words, and a status line's, are parted at
+// runs of spaces and tabs, the phrase after a status dropped, an empty
+// one among them, and a method, a target and a header's name are read as
+// the client wrote them, where the host reads a name it knows as its own
+// atom and recapitalizes one it does not.
 let asWritten =
     Test.Case(name = "a line's words are parted at runs of blanks, and read as written",
               run = fn() = {
@@ -2644,8 +2621,8 @@ let asWritten =
                                 Some(#(0, 200))]))
               })
 
-// report Appendix G.11: written with the code; an empty line alone is no
-// request yet, and the line's limit is the request line's.
+// design §5: written with the code; an empty line alone is no request
+// yet, and the line's limit is the request line's.
 let emptyLineSkipped =
     Test.Case(name = "one empty line before a request line is skipped, on a socket too",
               run = fn() =
@@ -2671,8 +2648,7 @@ let emptyLineSkipped =
                                Left(LineTooLong),
                                Right(Right("/b")))))
 
-// report Appendix G.11: a regression test; the host read these as 20, 2000
-// and 200.
+// design §5: a regression test; the host read these as 20, 2000 and 200.
 let threeDigits = Test.Case(name = "a status line's status is three digits", run = fn() = {
     let read = fn(text) = parseResponse(String.toUtf8(text), defaultLimits);
     Test.equal(List.map(["HTTP/1.1 20 OK\r\n\r\n",
@@ -2691,7 +2667,7 @@ let threeDigits = Test.Case(name = "a status line's status is three digits", run
                              rest = <<>>))])
 })
 
-// report Appendix G.11: written with the code.
+// design §5: written with the code.
 let responseFolds =
     Test.Case(name = "a response's header folded over lines is read with each fold one space",
               run = fn() = {
@@ -2721,7 +2697,7 @@ let responseFolds =
                                Left(Malformed)))
               })
 
-// report Appendix G.11
+// design §5
 let lineTooLong =
     Test.Case(name = "a first line past the limit, its line ending among its bytes, is too long",
               run = fn() = {
@@ -2752,7 +2728,7 @@ let lineTooLong =
                                Right(Incomplete)))
               })
 
-// report Appendix G.11
+// design §5
 let headersTooLarge =
     Test.Case(name = "a header line past the line's limit, and headers past theirs, are too large",
               run = fn() = {
@@ -2778,12 +2754,11 @@ let headersTooLarge =
                                Left(HeadersTooLarge)))
               })
 
-// report Appendix G.11: a header line may take what the headers' limit
-// leaves, or the line's where that is less, and is refused at the bytes
-// that pass it, before its line feed comes; the empty line that ends the
-// head is no header line, and may take the line's limit. A regression
-// test: the limit was found only after the line's end (the log's *The
-// Libraries' Shims Read Against E.0 Rule 1*).
+// design §5: a header line may take what the headers' limit leaves, or
+// the line's where that is less, and is refused at the bytes that pass
+// it, before its line feed comes; the empty line that ends the head is
+// no header line, and may take the line's limit. A regression test: the
+// limit was found only after the line's end.
 let headersInLine =
     Test.Case(name = "a header line is refused at the bytes that pass what the limits leave",
               run = fn() = {
@@ -2815,10 +2790,10 @@ let headersInLine =
                               Right(true)])
               })
 
-// report Appendix G.11: a regression test, written after the code: the
-// empty line split between the carried bytes and the socket, its carriage
-// return carried and its line feed read, once the header lines have spent
-// the headers' limit, takes the line's limit. It does not cover a split at
+// design §8: a regression test, written after the code: the empty line
+// split between the carried bytes and the socket, its carriage return
+// carried and its line feed read, once the header lines have spent the
+// headers' limit, takes the line's limit. It does not cover a split at
 // another byte with the limit spent; `everySplit` reads every split within
 // the default limits.
 let headEndSplit =
@@ -2837,9 +2812,9 @@ let headEndSplit =
                                                        #(request.headers, rest))),
                              Right(Right(#([Header(name = "X", value = "a")], <<>>)))))
 
-// report Appendix G.11: a regression test, written after the code: a header
-// line refused whatever follows it, one the host cannot read or whose name
-// or value `parseRequest` refuses, was refused only once the byte after it
+// design §5: a regression test, written after the code: a header line
+// refused whatever follows it, one the host cannot read or whose name or
+// value `parseRequest` refuses, was refused only once the byte after it
 // came, so a head that ended with it was incomplete, and on a socket met
 // the deadline. It does not cover a line refused only once a fold after it
 // is read.
@@ -2871,11 +2846,11 @@ let refusedLast =
                                Right(Left(Protocol(Malformed)))))
               })
 
-// report Appendix G.11: a regression test, written after the code: a
-// header's name holding U+007F, which the host reads as a token's, was
-// read, in a request and in a response, and a head that ended with its
-// line was incomplete. It does not cover another character the host's
-// table reads otherwise than RFC 9110's token, of which there is none.
+// design §2, §5: a regression test, written after the code: a header's
+// name holding U+007F, which the host reads as a token's, was read, in
+// a request and in a response, and a head that ended with its line was
+// incomplete. It does not cover another character the host's table
+// reads otherwise than RFC 9110's token, of which there is none.
 let nameToken = Test.Case(name = "a header whose name holds U+007F is malformed", run = fn() = {
     let field = "X\u{7f}Y: a\r\n";
     Test.equal(#(parseRequest(String.toUtf8("GET / HTTP/1.1\r\n\{field}\r\n"), defaultLimits),
@@ -2884,10 +2859,10 @@ let nameToken = Test.Case(name = "a header whose name holds U+007F is malformed"
                #(Left(Malformed), Left(Malformed), Left(Malformed)))
 })
 
-// report Appendix G.11: a regression test, written after the code: a
-// method holding U+007F, which the host read as a token's, was read, and
-// bytes that are exactly an empty line passed a line's limit of 1, which
-// the host does not check for them. With them, a line that begins with a
+// design §2, §5: a regression test, written after the code: a method
+// holding U+007F, which the host read as a token's, was read, and bytes
+// that are exactly an empty line passed a line's limit of 1, which the
+// host does not check for them. With them, a line that begins with a
 // blank and a version past its form are malformed, and a status line's
 // version is read as written. It does not cover a line the cases of
 // `malformed`, `asWritten`, `threeDigits` and `lineTooLong` do not name.
@@ -2921,7 +2896,149 @@ let firstLines =
                      [Some(Version(major = 1, minor = 10)), Some(Version(major = 12, minor = 3))]))
     })
 
-// report Appendix G.11
+// design §2: the host's reading of a first line, a request line or a status
+// line, with its version, a status line's status and the bytes after it, the
+// method, the target and the phrase left out; a line that is neither, the
+// empty line among them, is one the host cannot read, and bytes that end
+// inside the line are `More`. Written with the code.
+let hostFirstLine =
+    Test.Case(name = "the host reads a first line's version, a status line's status and the rest",
+              run = fn() =
+                  Test.equal(List.map(["GET http://example.com/x?y HTTP/1.1\r\nHost: a\r\n",
+                                       "HTTP/1.0 404 Not Found\r\n",
+                                       "\r\nGET",
+                                       "X: a\r\n\r\n",
+                                       "GET / HTTP/1.1\r"],
+                                      fn(text) = readFirst(String.toUtf8(text), 0)),
+                             [RequestLine(major = 1,
+                                          minor = 1,
+                                          rest = String.toUtf8("Host: a\r\n")),
+                              StatusLine(major = 1, minor = 0, status = 404, rest = <<>>),
+                              Unreadable(line = String.toUtf8("\r\n"), rest = String.toUtf8("GET")),
+                              Unreadable(line = String.toUtf8("X: a\r\n"),
+                                         rest = String.toUtf8("\r\n")),
+                              More]))
+
+// design §2: the host's reading of a header line, by its name as written,
+// where the host recapitalizes a name, and its value with the white space
+// after it, which the host keeps, and of the empty line, the head's end. A
+// header line is answered once the byte after it shows that no fold follows,
+// and a line the host cannot read with its ending. Written with the code.
+let hostFieldLine =
+    Test.Case(name = "the host reads a header's name as written and its value with blanks after it",
+              run = fn() = {
+                  let ending = String.toUtf8("\r\n");
+                  let unreadable =
+                      List.map(["X", "X y: z", "Host : x", " Host: x", "X(y): z"], String.toUtf8)
+                          <> [String.toUtf8("X") <> <<255>> <> String.toUtf8(": a")];
+                  Test.equal(#(List.map(["sec-websocket-key: \t k \t\r\n\r\n",
+                                         "host: a\nX",
+                                         "\r\nbody",
+                                         "X: a\r\n"],
+                                        fn(text) = readField(String.toUtf8(text), 0)),
+                               List.map(unreadable,
+                                        fn(line) = readField(line <> ending <> ending, 0))),
+                             #([Field(name = "sec-websocket-key",
+                                      value = String.toUtf8("k \t"),
+                                      rest = ending),
+                                Field(name = "host",
+                                      value = String.toUtf8("a"),
+                                      rest = String.toUtf8("X")),
+                                HeadEnd(rest = String.toUtf8("body")),
+                                More],
+                               List.map(unreadable,
+                                        fn(line) =
+                                            Unreadable(line = line <> ending, rest = ending))))
+              })
+
+// design §2: the size the host is given counts a line's ending, and a line
+// past it is refused before its line feed comes. Written with the code.
+let hostSize =
+    Test.Case(name = "the host's size counts a line's ending, and a line past it is too long",
+              run = fn() = {
+                  let line = String.toUtf8("GET /abcdefgh HTTP/1.1\r\n");
+                  // 21 bytes, which may still end within 22
+                  let unended = String.toUtf8("GET /abcdefghijklmnop");
+                  Test.equal(#(Bytes.size(line),
+                               [readFirst(line, 24),
+                                readFirst(line, 23),
+                                readFirst(unended, 21),
+                                readFirst(unended, 22),
+                                readField(String.toUtf8("X: abcdefghijklm"), 16),
+                                readField(String.toUtf8("X: abcdefghijkl"), 16)]),
+                             #(24,
+                               [RequestLine(major = 1, minor = 1, rest = <<>>),
+                                TooLong,
+                                TooLong,
+                                More,
+                                TooLong,
+                                More]))
+              })
+
+// design §2: what `Http` reads again of a request line: the host reads a line
+// of no version as HTTP/0.9's, `GET  HTTP/1.1` among them, and `GET /a\rb`
+// with its bare carriage return in the target; it drops the words after the
+// third, and reads a version past its form. Written with the code.
+let hostRequestLine =
+    Test.Case(name = "the host reads a request line past RFC 9112's form, which Http reads again",
+              run = fn() =
+                  Test.equal(List.map(["GET  HTTP/1.1\r\n",
+                                       "GET /a\rb\r\n",
+                                       "GET / HTTP/1.1 x\r\n",
+                                       "GET / HTTP/1.1x\r\n"],
+                                      fn(text) = readFirst(String.toUtf8(text), 0)),
+                             [RequestLine(major = 0, minor = 9, rest = <<>>),
+                              RequestLine(major = 0, minor = 9, rest = <<>>),
+                              RequestLine(major = 1, minor = 1, rest = <<>>),
+                              RequestLine(major = 1, minor = 1, rest = <<>>)]))
+
+// design §2: what `Http` reads again of a status line: the host reads a
+// status of any count of digits, dropping a leading zero. Written with the
+// code.
+let hostStatusLine =
+    Test.Case(name = "the host reads a status of any count of digits, which Http reads again",
+              run = fn() =
+                  Test.equal(List.map(["HTTP/1.1 0200 OK\r\n", "HTTP/1.1 20 OK\r\n"],
+                                      fn(text) = readFirst(String.toUtf8(text), 0)),
+                             [StatusLine(major = 1, minor = 1, status = 200, rest = <<>>),
+                              StatusLine(major = 1, minor = 1, status = 20, rest = <<>>)]))
+
+// design §2: what `Http` reads again of a header: the host reads a header
+// with no name, and answers a folded value with its line break, and a value
+// with a bare carriage return, U+0000 or bytes that are not UTF-8, as
+// written. Written with the code.
+let hostValues =
+    Test.Case(name = "the host reads a header of no name, and any value as written", run = fn() = {
+        let ending = String.toUtf8("\r\n");
+        let sent =
+            List.map(["a\r\n b", "a\rb", "a\u{0}b"], String.toUtf8)
+                <> [String.toUtf8("a") <> <<255>>];
+        let field = fn(value) = readField(String.toUtf8("X: ") <> value <> ending <> ending, 0);
+        Test.equal(#(readField(String.toUtf8(": a\r\n\r\n"), 0), List.map(sent, field)),
+                   #(Field(name = "", value = String.toUtf8("a"), rest = ending),
+                     List.map(sent, fn(value) = Field(name = "X", =value, rest = ending))))
+    })
+
+// design §2: a regression test, written after the code: a method or a
+// header's name holding U+007F, which the host's table reads as a token's, is
+// answered as a line the host cannot read, and a value holding it as written.
+// It does not cover a method the host knows, which it answers as an atom of
+// its own.
+let hostToken =
+    Test.Case(name = "a method or a header's name holding U+007F is a line the host cannot read",
+              run = fn() = {
+                  let ending = String.toUtf8("\r\n");
+                  let requestLine = String.toUtf8("G\u{7f}T / HTTP/1.1\r\n");
+                  let fieldLine = String.toUtf8("X\u{7f}Y: a\r\n");
+                  Test.equal(#(readFirst(requestLine <> ending, 0),
+                               readField(fieldLine <> ending, 0),
+                               readField(String.toUtf8("X: a\u{7f}\r\n\r\n"), 0)),
+                             #(Unreadable(line = requestLine, rest = ending),
+                               Unreadable(line = fieldLine, rest = ending),
+                               Field(name = "X", value = String.toUtf8("a\u{7f}"), rest = ending)))
+              })
+
+// design §5
 let values =
     Test.Case(name = "a value is read without the white space around it, a name as written",
               run = fn() = {
@@ -2931,7 +3048,16 @@ let values =
                                    Header(name = "Empty", value = "")]))
               })
 
-// report Appendix G.11
+// design §10: each error in its words, the four constructors in their order.
+// Written with the code.
+let errorWords =
+    Test.Case(name = "an error is in its words",
+              run = fn() =
+                  Test.equal(List.map([Malformed, LineTooLong, HeadersTooLarge, BodyTooLarge],
+                                      errorText),
+                             ["malformed", "line too long", "headers too large", "body too large"]))
+
+// design §5
 let anyCase =
     Test.Case(name = "a header is found by its name in any case, every value in order",
               run = fn() = {
@@ -2953,7 +3079,7 @@ let anyCase =
 fn elementsOf(value : String) : List(String) =
     elements([Header(name = "Example", =value)], "Example")
 
-// report Appendix G.11, RFC 9110, section 5.6.1
+// design §7, RFC 9110, section 5.6.1
 let listElements =
     Test.Case(name = "a list header's value is parted at its commas, an empty element dropped",
               run = fn() =
@@ -2973,7 +3099,7 @@ let listElements =
                               [],
                               ["a b", "c"]]))
 
-// report Appendix G.11
+// design §7
 let elementsNamed =
     Test.Case(name = "the elements of every value under a name, in any case, are one list in order",
               run = fn() = {
@@ -2986,7 +3112,7 @@ let elementsNamed =
                              #(["gzip", "br", "zstd"], []))
               })
 
-// report Appendix G.11, RFC 9110, section 5.6.4
+// design §7, RFC 9110, section 5.6.4
 let elementsQuoted =
     Test.Case(name = "a quoted string keeps its commas, a backslash within it taking what follows",
               run = fn() =
@@ -3002,7 +3128,7 @@ let elementsQuoted =
                               ["\"a\\\\\"", "b"],
                               ["\"a\"b", "c"]]))
 
-// report Appendix G.11
+// design §7
 let quoteUnended =
     Test.Case(name = "a quoted string that does not end runs to its value's end, and no further",
               run = fn() =
@@ -3013,7 +3139,7 @@ let quoteUnended =
                                       "X"),
                              ["a", "\"b, c", "d", "e", "\"f\\", "g", "\"h"]))
 
-// report Appendix G.11
+// design §7
 let onlyQuotesKeep =
     Test.Case(name = "only a quoted string keeps a comma: no backslash, comment or URI's brackets",
               run = fn() =
@@ -3027,7 +3153,7 @@ let onlyQuotesKeep =
                               ["1.1 proxy (Apache", "1.1)"],
                               ["<http://a/b", "c>; rel=next"]]))
 
-// report Appendix G.11
+// design §7
 let elementsAsWritten =
     Test.Case(name = "an element is trimmed of spaces and tabs alone and is otherwise as written",
               run = fn() = {
@@ -3045,7 +3171,7 @@ let elementsAsWritten =
                                ["Close", "Keep-Alive"]))
               })
 
-// report Appendix G.11, RFC 6265, section 4.2
+// design §7, RFC 6265, section 4.2
 let cookiesRead =
     Test.Case(name = "the pairs of every Cookie header are read in order",
               run = fn() =
@@ -3057,7 +3183,7 @@ let cookiesRead =
                               #("lang", "en-US"),
                               #("theme", "dark")]))
 
-// report Appendix G.11
+// design §7
 let cookieParts =
     Test.Case(name = "a cookie's part is parted at its first =, its name and its value trimmed, "
                   <> "one with no = or no name dropped, its quotes kept",
@@ -3072,7 +3198,7 @@ let cookieParts =
                               #("c", "\"q"),
                               #("d", "")]))
 
-// report Appendix G.11
+// design §7
 let cookieFound =
     Test.Case(name = "a cookie is the first value under its name, compared exactly", run = fn() = {
         let fields =
@@ -3085,7 +3211,7 @@ let cookieFound =
                    #(Some("1"), Some("light"), None, None))
     })
 
-// report Appendix G.11
+// design §11
 let rendered =
     Test.Case(name = "a head is written with Content-Length where the headers carry none",
               run = fn() = {
@@ -3104,7 +3230,7 @@ let rendered =
                               Some("PUT / HTTP/1.1\r\nContent-Length: 1\r\n\r\nx")])
               })
 
-// report Appendix G.11: written with the code.
+// design §11: written with the code.
 let renderFaults =
     Test.Case(name = "a head that would not read back as written faults its writer", run = fn() = {
         let request = Request(method = "GET", target = "/", version = http11, headers = []);
@@ -3144,7 +3270,7 @@ let renderFaults =
                    List.repeat(Test.Passed, List.size(faults)))
     })
 
-// report Appendix G.11
+// design §11
 let bodyWhateverMethod =
     Test.Case(name = "a request's body is written whatever its method", run = fn() = {
         let request = Request(method = "GET", target = "/", version = http11, headers = []);
@@ -3152,7 +3278,7 @@ let bodyWhateverMethod =
                    Some("GET / HTTP/1.1\r\nContent-Length: 1\r\n\r\nx"))
     })
 
-// report Appendix G.11
+// design §11
 let renderedWithout =
     Test.Case(name = "no Content-Length for a 1xx, a 204 or a 304, or beside Transfer-Encoding",
               run = fn() = {
@@ -3183,7 +3309,7 @@ let renderedWithout =
                               Some("POST / HTTP/1.1\r\n\{chunkedRest}")])
               })
 
-// report Appendix G.11
+// design §4
 let readBack =
     Test.Case(name = "a response written is read back, its body the bytes after its head",
               run = fn() = {
@@ -3200,8 +3326,8 @@ let readBack =
                                           rest = String.toUtf8("made"))))
               })
 
-// report Appendix G.11: every status IANA's registry of status codes
-// assigns, with its phrase, RFC 9110's 44 among them, sixty in all.
+// design §11: every status IANA's registry of status codes assigns,
+// with its phrase, RFC 9110's 44 among them, sixty in all.
 let registry =
     [#(100, "Continue"),
      #(101, "Switching Protocols"),
@@ -3264,9 +3390,9 @@ let registry =
      #(508, "Loop Detected"),
      #(511, "Network Authentication Required")]
 
-// report Appendix G.11: the registry's phrase for each status it assigns,
-// and none for a status it does not, keeps as unused, assigns for a time,
-// 104, or has made obsolete, 510.
+// design §11: the registry's phrase for each status it assigns, and none
+// for a status it does not, keeps as unused, assigns for a time, 104, or
+// has made obsolete, 510.
 let reasons =
     Test.Case(name = "IANA's phrases, and none for a status it does not assign",
               run = fn() =
@@ -3274,7 +3400,7 @@ let reasons =
                                List.map([104, 306, 418, 510, 599, 0, 99, 1000], reason)),
                              #(registry, ["", "", "", "", "", "", "", ""])))
 
-// report Appendix G.11
+// design §12
 let dates =
     Test.Case(name = "a date is IMF-fixdate's, without its milliseconds, its year in four digits",
               run = fn() =
@@ -3292,7 +3418,7 @@ let dates =
                               "Sat, 01 Jan 0000 00:00:00 GMT",
                               "Fri, 31 Dec 9999 23:59:59 GMT"]))
 
-// report Appendix G.11, §7.4: a time outside the years 0 to 9999, which
+// design §12, report §7.4: a time outside the years 0 to 9999, which
 // IMF-fixdate cannot write, faults with the cause `date`'s page gives.
 // Written with the code.
 let datesOutside =
@@ -3303,7 +3429,7 @@ let datesOutside =
                                           "the time is before the year 0")],
                              [Test.Passed, Test.Passed]))
 
-// report Appendix G.11
+// design §12
 let threeForms =
     Test.Case(name = "the three forms of a date are read, and only they",
               run = fn() =
@@ -3327,9 +3453,9 @@ let threeForms =
                                  <> [Some(784975777000)]
                                  <> List.repeat(None, 11)))
 
-// report Appendix G.11: a regression test: IMF-fixdate's year was read with
-// its sign, and a year before 0 faulted in `date`, which wrote it back, where
-// any text of no form the section names is `None`.
+// design §12: a regression test: IMF-fixdate's year was read with its sign,
+// and a year before 0 faulted in `date`, which wrote it back, where any text
+// of no form the section names is `None`.
 let signedYears =
     Test.Case(name = "a date whose year has a sign is None",
               run = fn() =
@@ -3339,7 +3465,7 @@ let signedYears =
                                       parseDate),
                              [None, None, None]))
 
-// report Appendix G.11
+// design §12
 let twoDigitYears =
     Test.Case(name = "RFC 850's year is the nearest one of its digits, at most 50 years ahead",
               run = fn() = {
@@ -3360,9 +3486,9 @@ let twoDigitYears =
                              #(Some(january(current + 50)), Some(january(current - 49))))
               })
 
-// report Appendix G.11: a regression test: the year was decided by the year
-// alone, so on the test's day `31-Dec-76`, 50 years and two months ahead,
-// was read as 2076.
+// design §12: a regression test: the year was decided by the year alone, so
+// on the test's day `31-Dec-76`, 50 years and two months ahead, was read as
+// 2076.
 let fiftyYearsAhead =
     Test.Case(name = "RFC 850's year is in the past where its moment is more than 50 years ahead",
               run = fn() = {
@@ -3385,7 +3511,7 @@ let fiftyYearsAhead =
                              [2076, 1976, 1976, 1977, 2026, 2000, 1999])
               })
 
-// report Appendix G.11
+// design §12
 let readBackDate =
     Test.Case(name = "parseDate reads what date writes, to the second",
               run = fn() =
@@ -3427,7 +3553,7 @@ fn served(texts : List(String),
     Right(answer)
 }
 
-// report Appendix G.11
+// design §8
 let oneRequest =
     Test.Case(name = "a request read from a socket, in two writes",
               run = fn() =
@@ -3437,9 +3563,9 @@ let oneRequest =
                                     fn(socket) = readRequest(socket, <<>>, defaultLimits, 1000)),
                              Right(Right(#(hello, <<>>)))))
 
-// report Appendix G.11: written with the code, which reads a head on from
-// the line under way: a head split at each of its bytes between the bytes
-// carried and the socket is read as the head sent whole.
+// design §8: written with the code, which reads a head on from the line
+// under way: a head split at each of its bytes between the bytes carried
+// and the socket is read as the head sent whole.
 let everySplit =
     Test.Case(name = "a head split anywhere between the carried bytes and the socket is read whole",
               run = fn() = {
@@ -3460,7 +3586,73 @@ let everySplit =
                              [])
               })
 
-// report Appendix G.11
+type PieceMsg = Next(Reply(Either(Io.Error, Bytes)))
+
+// A source of pieces, which answers each call with the next piece, and with
+// `Closed` once they are spent, as a socket's read answers once its
+// connection has closed. A reader that reads past the last piece fails, and
+// one that reads fewer has not reached what the last piece ends, so a case
+// that passes has taken exactly one piece to each read.
+fn pieces(left : List(Bytes)) : Unit receiving PieceMsg =
+    receive {
+        Next(reply) ->
+            match left {
+                [] -> {
+                    answer(reply, Left(Io.Closed));
+                    pieces([])
+                }
+              | first :: rest -> {
+                    answer(reply, Right(first));
+                    pieces(rest)
+                }
+            }
+    }
+
+// What `read` answers given a read that takes one of the texts to each
+// call, as `Tcp.read` takes what has arrived on a socket, and answers a
+// timeout where the source does not answer within the milliseconds; the
+// source is ended after.
+fn paced(texts : List(String), read : ((Int) -> Either(Io.Error, Bytes)) -> a) : a = {
+    let source = spawn(fn() = pieces(List.map(texts, String.toUtf8)));
+    let answered = read(fn(ms) = match Address.call(source, Next, ms) {
+        Some(piece) -> piece
+      | None -> Left(Io.Timeout)
+    });
+    kill(Process.fromAddress(source));
+    answered
+}
+
+// design §8: a regression test, written after the code, as its EUnit
+// original was: a head that comes in pieces, one to each read, cut inside
+// the request line, inside a header's name, between a line's carriage
+// return and its line feed, and before the empty line, is read whole, and
+// the bytes after it are answered. `everySplit` covers a head split at each
+// of its bytes between the bytes carried and the socket.
+let headInPieces =
+    Test.Case(name = "a head that comes in pieces, one to each read, is read whole", run = fn() = {
+        let texts =
+            ["GET /pie",
+             "ces HTTP/1.1\r\nHo",
+             "st: example.com\r",
+             "\nAccept: */*\r\n",
+             "\r\nnext"];
+        let first = fn(bytes) = requestHeading(bytes, defaultLimits, 1);
+        Test.equal(paced(texts,
+                         fn(read) =
+                             readHead(HeadReading(=read,
+                                                  deadline = Clock.monotonic() + 1000,
+                                                  limits = defaultLimits,
+                                                  =first),
+                                      <<>>)),
+                   Right(#(Request(method = "GET",
+                                   target = "/pieces",
+                                   version = http11,
+                                   headers = [Header(name = "Host", value = "example.com"),
+                                              Header(name = "Accept", value = "*/*")]),
+                           String.toUtf8("next"))))
+    })
+
+// design §8
 let twoRequests =
     Test.Case(name = "two requests sent at once are read one after the other",
               run = fn() =
@@ -3475,7 +3667,7 @@ let twoRequests =
                                     }),
                              Right(Right(#("/a", "/b", <<>>)))))
 
-// report Appendix G.11
+// design §8
 let fromCarried =
     Test.Case(name = "a request the carried bytes hold whole is read without the socket",
               run = fn() =
@@ -3488,7 +3680,7 @@ let fromCarried =
                                                     0)),
                              Right(Right(#(hello, String.toUtf8("GET"))))))
 
-// report Appendix G.11
+// design §8
 let noTime =
     Test.Case(name = "a reader given no milliseconds reads nothing from the socket",
               run = fn() =
@@ -3501,7 +3693,7 @@ let noTime =
                                                     0)),
                              Right(Left(Socket(Io.Timeout)))))
 
-// report Appendix G.11
+// design §8
 let halfHead =
     Test.Case(name = "a client that sends half a head and no more meets the milliseconds",
               run = fn() =
@@ -3510,7 +3702,7 @@ let halfHead =
                                     fn(socket) = readRequest(socket, <<>>, defaultLimits, 100)),
                              Right(Left(Socket(Io.Timeout)))))
 
-// report Appendix G.11
+// design §8
 let closedHead =
     Test.Case(name = "a client that closes before its head ends meets the close",
               run = fn() =
@@ -3519,7 +3711,7 @@ let closedHead =
                                     fn(socket) = readRequest(socket, <<>>, defaultLimits, 1000)),
                              Right(Left(Socket(Io.Closed)))))
 
-// report Appendix G.11
+// design §8
 let refusedHead =
     Test.Case(name = "a head refused on a socket is the parse's error",
               run = fn() =
@@ -3561,7 +3753,7 @@ fn trickled(text : String,
     Right(answer)
 }
 
-// report Appendix G.11
+// design §8
 let endlessHead =
     Test.Case(name = "a head that never ends meets the milliseconds, though bytes keep coming",
               run = fn() = {
@@ -3571,11 +3763,11 @@ let endlessHead =
                              Right(Left(Socket(Io.Timeout))))
               })
 
-// report Appendix G.11: written with the code, which reads the line under
-// way again only where the new bytes hold a line feed or pass a limit:
-// each limit is found at the bytes that pass it with no line feed after
-// them, a folded header's from its first line, and a line under way that
-// passes none is read on.
+// design §5, §8: written with the code, which reads the line under way
+// again only where the new bytes hold a line feed or pass a limit: each
+// limit is found at the bytes that pass it with no line feed after them,
+// a folded header's from its first line, and a line under way that passes
+// none is read on.
 let limitsWithoutFeed =
     Test.Case(name = "a limit passed inside a line is found though no line feed comes",
               run = fn() = {
@@ -3626,7 +3818,7 @@ fn asked(headers : List(Header)) : Request =
 fn answered(headers : List(Header)) : Response =
     Response(version = http11, status = 200, =headers)
 
-// report Appendix G.11
+// design §9
 let sizedBody =
     Test.Case(name = "a body of a size, from the carried bytes and the socket",
               run = fn() =
@@ -3642,7 +3834,7 @@ let sizedBody =
                                                          1000)),
                              Right(Right(#(String.toUtf8(helloBody), <<>>)))))
 
-// report Appendix G.11
+// design §9
 let afterSizedBody =
     Test.Case(name = "the bytes after a body of a size are answered, a pipelined request's",
               run = fn() =
@@ -3656,7 +3848,7 @@ let afterSizedBody =
                                                         0)),
                              Right(Right(#(String.toUtf8(helloBody), String.toUtf8(helloText))))))
 
-// report Appendix G.11
+// design §9
 let chunkedBody =
     Test.Case(name = "a chunked body is decoded, its extensions and its trailers dropped",
               run = fn() = {
@@ -3672,7 +3864,81 @@ let chunkedBody =
                                            String.toUtf8("GET")))))
               })
 
-// report Appendix G.11, RFC 9112, section 7.1
+// design §9: written after the code, which reads a body on from the bytes
+// carried: a body of a size and a chunked one, split at each of their bytes
+// between the bytes carried and the socket, the bytes after them on the
+// socket, are read as the body sent whole, and those bytes are answered after
+// it. `bodyInPieces` covers a body that comes over more than one read, a
+// piece to each. It does not cover a response's body, read by the same
+// reader.
+let everyBodySplit =
+    Test.Case(name = "a body split anywhere between the carried bytes and the socket is read whole",
+              run = fn() = {
+                  // a chunk of 0x1A bytes, 26, with an extension, a chunk of 4, and
+                  // a trailer
+                  let chunked =
+                      "1A;name=value\r\nabcdefghijklmnopqrstuvwxyz\r\n4\r\nWiki\r\n0\r\n"
+                          <> "Expires: never\r\n\r\n";
+                  // the counts of the framed bytes carried at which the request's
+                  // body is not read as `body` with `rest` after it
+                  let misreadSplits = fn(request, framed, rest, body) = {
+                      let bytes = String.toUtf8(framed <> rest);
+                      let read =
+                          fn(count) =
+                              served([String.fromUtf8Lossy(Bytes.drop(bytes, count))],
+                                     StaysOpen,
+                                     fn(socket) =
+                                         readRequestBody(socket,
+                                                         Bytes.slice(bytes, 0, count),
+                                                         request,
+                                                         1000,
+                                                         1000));
+                      List.filter(List.range(0, Bytes.size(String.toUtf8(framed)) - 1),
+                                  fn(count) =
+                                      read(count)
+                                          != Right(Right(#(String.toUtf8(body),
+                                                           String.toUtf8(rest)))))
+                  };
+                  Test.equal(#(misreadSplits(asked(sized("11")),
+                                             "hello world",
+                                             "GET /",
+                                             "hello world"),
+                               misreadSplits(asked(transferCoded(["chunked"])),
+                                             chunked,
+                                             "next",
+                                             "abcdefghijklmnopqrstuvwxyzWiki")),
+                             #([], []))
+              })
+
+// design §9: a regression test, written after the code: a body that comes
+// in pieces, one to each read, is read whole, and the bytes after it are
+// answered: a body of a size, and a chunked one cut inside a chunk's size,
+// inside its extension, inside its bytes, between a chunk's carriage return
+// and its line feed, inside the trailers, and between the empty line's
+// carriage return and its line feed. `everyBodySplit` covers a body split
+// at each of its bytes between the bytes carried and the socket.
+let bodyInPieces =
+    Test.Case(name = "a body that comes in pieces, one to each read, is read whole", run = fn() = {
+        let readInPieces =
+            fn(headers, carried, texts) =
+                paced(texts,
+                      fn(read) =
+                          readBody(read, String.toUtf8(carried), headers, 1000, 1000, Client));
+        Test.equal(#(readInPieces(sized("11"), "hel", ["lo w", "orl", "dGET /"]),
+                     readInPieces(transferCoded(["chunked"]),
+                                  "1",
+                                  ["A;name=va",
+                                   "lue\r\nabcdefghijklm",
+                                   "nopqrstuvwxyz\r",
+                                   "\n4\r\nWiki\r\n0\r\nExpi",
+                                   "res: never\r\n\r",
+                                   "\nnext"])),
+                   #(Right(#(String.toUtf8("hello world"), String.toUtf8("GET /"))),
+                     Right(#(String.toUtf8("abcdefghijklmnopqrstuvwxyzWiki"),
+                             String.toUtf8("next")))))
+    })
+
+// design §11, RFC 9112, section 7.1
 let chunkWritten =
     Test.Case(name = "a chunk is its size in hexadecimal, its bytes, and the last is 0",
               run = fn() =
@@ -3682,7 +3948,7 @@ let chunkWritten =
                               Some("4\r\nWiki\r\n"),
                               Some("0\r\n\r\n")]))
 
-// report Appendix G.11
+// design §9, §11
 let chunksReadBack =
     Test.Case(name = "the chunks chunk writes are read back as the body they write", run = fn() = {
         let chunked = transferCoded(["chunked"]);
@@ -3696,7 +3962,7 @@ let chunksReadBack =
                    Right(Right(#(String.toUtf8(String.join(parts, "")), <<>>))))
     })
 
-// report Appendix G.11
+// design §9
 let chunkedLineFeeds =
     Test.Case(name = "a chunked body's lines may end in a line feed alone", run = fn() = {
         let chunked = answered([Header(name = "transfer-encoding", value = "chunked")]);
@@ -3711,7 +3977,7 @@ let chunkedLineFeeds =
                    Right(Right(#(String.toUtf8("abc"), String.toUtf8("rest")))))
     })
 
-// report Appendix G.11
+// design §9
 let codingsListed =
     Test.Case(name = "the codings of every Transfer-Encoding are one list, each trimmed",
               run = fn() = {
@@ -3743,7 +4009,7 @@ fn framedBodies(socket : Address(Tcp.SocketMsg),
       readResponseBody(socket, carried, answered(headers), 100, 0))
 }
 
-// report Appendix G.11
+// design §9
 let codingsQuoted =
     Test.Case(name = "a coding's quoted string keeps its comma, and one not ended is malformed",
               run = fn() = {
@@ -3763,7 +4029,7 @@ let codingsQuoted =
                                     #(malformed, malformed)]))
               })
 
-// report Appendix G.11
+// design §9
 let quoteOpenRefused =
     Test.Case(name = "a quote left open in either of two Transfer-Encoding lines is malformed",
               run = fn() = {
@@ -3777,7 +4043,7 @@ let quoteOpenRefused =
                              Right(List.repeat(#(malformed, malformed), 2)))
               })
 
-// report Appendix G.11
+// design §9
 let chunkSizes =
     Test.Case(name = "a chunk's size line and a trailer are read in each form the coding allows",
               run = fn() = {
@@ -3798,7 +4064,7 @@ let chunkSizes =
                                            String.toUtf8("rest")))))
               })
 
-// report Appendix G.11
+// design §9
 let requestUnframed =
     Test.Case(name = "a request whose headers frame no body has none, and its bytes are kept",
               run = fn() =
@@ -3812,7 +4078,7 @@ let requestUnframed =
                                                         0)),
                              Right(Right(#(<<>>, String.toUtf8(helloText))))))
 
-// report Appendix G.11
+// design §9
 let responseToClose =
     Test.Case(name = "a response's body that no header frames runs to the connection's close",
               run = fn() =
@@ -3826,7 +4092,7 @@ let responseToClose =
                                                          1000)),
                              Right(Right(#(String.toUtf8("<all of it"), <<>>)))))
 
-// report Appendix G.11
+// design §9
 let bodilessStatuses =
     Test.Case(name = "a response of 1xx, 204 or 304 has no body, whatever its headers",
               run = fn() = {
@@ -3849,7 +4115,7 @@ let bodilessStatuses =
                              Right(List.repeat(Right(#(<<>>, String.toUtf8("abc"))), 5)))
               })
 
-// report Appendix G.11
+// design §9
 let bodyTooLarge =
     Test.Case(name = "a body past the limit is too large, at the bytes that pass it", run = fn() = {
         let chunked = transferCoded(["chunked"]);
@@ -3894,9 +4160,9 @@ let bodyTooLarge =
                      Right(Left(Protocol(BodyTooLarge)))))
     })
 
-// report Appendix G.11: a head's read leaves the body to a body's read, so
-// a head whose framing names a body past any limit, with bytes after it
-// past the head's limits, is read; written after the code.
+// design §8: a head's read leaves the body to a body's read, so a head
+// whose framing names a body past any limit, with bytes after it past the
+// head's limits, is read; written after the code.
 let headReadsNoBody =
     Test.Case(name = "a head's read judges no body, whatever its framing names", run = fn() = {
         let head = "POST / HTTP/1.1\r\nContent-Length: 99999999999999999999\r\n\r\n";
@@ -3910,10 +4176,10 @@ let headReadsNoBody =
                    Right(Right(5000)))
     })
 
-// report Appendix G.11: a body's read has no line and no head, so a body of
-// one line longer than the default limits' line, a chunk's extension
-// longer than it and a trailer larger than their headers are read within
-// the body's own limit; written after the code.
+// design §9: a body's read has no line and no head, so a body of one line
+// longer than the default limits' line, a chunk's extension longer than it
+// and a trailer larger than their headers are read within the body's own
+// limit; written after the code.
 let bodyReadsNoLine = Test.Case(name = "a body's read meets no limit of a head's", run = fn() = {
     let line = String.repeat("a", 20000);
     let chunked = transferCoded(["chunked"]);
@@ -3942,7 +4208,7 @@ let bodyReadsNoLine = Test.Case(name = "a body's read meets no limit of a head's
                       Right(#(String.toUtf8("a"), String.toUtf8("rest")))]))
 })
 
-// report Appendix G.11
+// design §9
 let malformedBody =
     Test.Case(name = "a body whose framing cannot be read is malformed", run = fn() = {
         let chunked = transferCoded(["chunked"]);
@@ -3978,10 +4244,10 @@ let malformedBody =
                    Right(List.repeat(Left(Protocol(Malformed)), 18)))
     })
 
-// report Appendix G.11, RFC 9112, section 6.1: a regression test: the
-// chunked coding was read and the bytes after it answered as the next
-// request's, so a client and a server that read the length could disagree
-// on where the next request begins.
+// design §9, RFC 9112, section 6.1: a regression test: the chunked coding
+// was read and the bytes after it answered as the next request's, so a
+// client and a server that read the length could disagree on where the
+// next request begins.
 let framedTwice =
     Test.Case(name = "Transfer-Encoding beside Content-Length, or chunked twice, is malformed",
               run = fn() = {
@@ -4002,7 +4268,7 @@ let framedTwice =
                              Right(List.repeat(Left(Protocol(Malformed)), 5)))
               })
 
-// report Appendix G.11, RFC 9112, section 6.3: written with the code.
+// design §9, RFC 9112, section 6.3: written with the code.
 let unchunkedResponse =
     Test.Case(name = "a response whose last coding is not chunked runs to the close", run = fn() = {
         let responses =
@@ -4021,7 +4287,7 @@ let unchunkedResponse =
                    List.repeat(Right(Right(#(String.toUtf8("abcdef"), <<>>))), 3))
     })
 
-// report Appendix G.11
+// design §9
 let sameLengthTwice =
     Test.Case(name = "a Content-Length named twice with one number is that number",
               run = fn() =
@@ -4035,7 +4301,7 @@ let sameLengthTwice =
                                                         0)),
                              Right(Right(#(String.toUtf8("ab"), String.toUtf8("c"))))))
 
-// report Appendix G.11
+// design §9
 let bodyCut =
     Test.Case(name = "a body that the close or the milliseconds cut short is the socket's error",
               run = fn() = {
@@ -4074,7 +4340,7 @@ let bodyCut =
                                Right(Left(Socket(Io.Timeout)))))
               })
 
-// report Appendix G.11
+// design §9
 let endlessBody =
     Test.Case(name = "a body that never ends meets the milliseconds, though bytes keep coming",
               run = fn() = {
@@ -4101,7 +4367,7 @@ fn exchanged(write : (Address(Tcp.SocketMsg)) -> b,
     Right(#(written, answer))
 }
 
-// report Appendix G.11: written with the code.
+// design §11: written with the code.
 let requestWritten =
     Test.Case(name = "a request written to a socket is read back whole, its body after it",
               run = fn() = {
@@ -4125,7 +4391,7 @@ let requestWritten =
                                              <<>>)))))
               })
 
-// report Appendix G.11: written with the code.
+// design §11: written with the code.
 let responseWritten =
     Test.Case(name = "a response written to a socket is read back whole, its body after it",
               run = fn() = {
@@ -4148,7 +4414,7 @@ let responseWritten =
                                              <<>>)))))
               })
 
-// report Appendix G.11: written with the code.
+// design §11: written with the code.
 let chunksWritten =
     Test.Case(name = "a chunked response written head and chunks is read back as their bytes",
               run = fn() = {
@@ -4167,10 +4433,10 @@ let chunksWritten =
                              Right(#(Right(Unit), Right(#(String.toUtf8("Wikipedia"), <<>>)))))
               })
 
-// report Appendix G.11: a response whose head names `Content-Length`, its
-// first piece written with the head and the others after it as they are, is
-// read back whole, the head's `Content-Length` its own and no other. A
-// regression test, written after the code
+// design §11: a response whose head names `Content-Length`, its first piece
+// written with the head and the others after it as they are, is read back
+// whole, the head's `Content-Length` its own and no other. A regression
+// test, written after the code
 let piecesWritten =
     Test.Case(name = "a response written head and pieces under Content-Length is read back whole",
               run = fn() = {
@@ -4190,15 +4456,15 @@ let piecesWritten =
                                      Right(#(response, String.toUtf8("Wikipedia"), <<>>)))))
               })
 
-// report Appendix G.11, G.12, E.14: a request's path placed under a root:
-// a target of no form, a path that does not begin with `/`, and a segment
-// whose octets hold a separator or U+0000, are not UTF-8 or are a step,
-// encoded or not, are `None`; an empty path of a target with a scheme is
-// `/`, but an `OPTIONS` request's, which is `None`, with a query or
-// without; empty segments are dropped, a query parted off, and a name that
-// begins with a dot kept. Written with the code, the targets those the
-// steps were weighed on, and the `OPTIONS` ones after the reading of RFC
-// 9110, section 4.2.3
+// design §6, report Appendix G.12, E.14: a request's path placed under a
+// root: a target of no form, a path that does not begin with `/`, and a
+// segment whose octets hold a separator or U+0000, are not UTF-8 or are a
+// step, encoded or not, are `None`; an empty path of a target with a
+// scheme is `/`, but an `OPTIONS` request's, which is `None`, with a query
+// or without; empty segments are dropped, a query parted off, and a name
+// that begins with a dot kept. Written with the code, the targets those
+// the steps were weighed on, and the `OPTIONS` ones after the reading of
+// RFC 9110, section 4.2.3
 let filePaths =
     Test.Case(name = "a request's path is placed under a root, its segments decoded first",
               run = fn() = {
@@ -4257,8 +4523,8 @@ let filePaths =
                               Some("/srv")])
               })
 
-// report Appendix G.11: a segment that holds a control character other
-// than U+0000, a C0 one, U+007F or a C1 one, is answered, which is the
+// design §6: a segment that holds a control character other than
+// U+0000, a C0 one, U+007F or a C1 one, is answered, which is the
 // server's to refuse; and a directory asked is told by the path of
 // `target`, which ends in `/` where `filePath` drops it.
 let filePathLeft =
@@ -4281,9 +4547,9 @@ let filePathLeft =
                                 #(Some("/srv"), Some(true))]))
               })
 
-// report Appendix G.11: an absolute form's authority is read as written,
-// with userinfo, with an empty host or absent, and its path is placed under
-// a root whatever the scheme and the authority, which are the server's to
+// design §6: an absolute form's authority is read as written, with
+// userinfo, with an empty host or absent, and its path is placed under a
+// root whatever the scheme and the authority, which are the server's to
 // fit. Written after the code, which read them so already
 let absoluteAuthority =
     Test.Case(name = "an absolute form's authority is read as written, and its path placed alike",
@@ -4320,9 +4586,9 @@ let absoluteAuthority =
                              #(references, paths))
               })
 
-// report Appendix G.11: a `CONNECT` request's authority is read as written
-// too, with userinfo, with an empty host or with no port, which are the
-// server's to fit. Written after the code, which read them so already
+// design §6: a `CONNECT` request's authority is read as written too, with
+// userinfo, with an empty host or with no port, which are the server's to
+// fit. Written after the code, which read them so already
 let connectAuthority =
     Test.Case(name = "a CONNECT target's authority is read as written, as an absolute form's is",
               run = fn() = {
@@ -4342,8 +4608,8 @@ let connectAuthority =
                               reference(None, "", Some(443))])
               })
 
-// report Appendix G.11: written with the code, and `writeBody`'s answer
-// after it, a regression test.
+// design §11: written with the code, and `writeBody`'s answer after it,
+// a regression test.
 let writtenAfterClose =
     Test.Case(name = "a write to a connection the far end has closed is the socket's Closed",
               run = fn() = match connection() {
@@ -4365,7 +4631,7 @@ let writtenAfterClose =
                       Test.Failed(Io.errorText(error))
               })
 
-// report Appendix G.11: written with the code.
+// design §11: written with the code.
 let writeFaults =
     Test.Case(name = "a write the rendering refuses faults its writer and writes nothing",
               run = fn() = match connection() {
@@ -4397,8 +4663,8 @@ let writeFaults =
                       Test.Failed(Io.errorText(error))
               })
 
-// report Appendix G.11: a header's value that holds a carriage return, a
-// line feed or U+0000, text another party may have sent, is a writer's
+// design §11: a header's value that holds a carriage return, a line feed
+// or U+0000, text another party may have sent, is a writer's
 // `Protocol(Malformed)`, and nothing is written. Written with the code.
 let writtenMalformed =
     Test.Case(name = "a write of a header value that would break the head is Malformed",
@@ -4425,8 +4691,8 @@ let writtenMalformed =
                       Test.Failed(Io.errorText(error))
               })
 
-// report Appendix G.11: written with the code, and `writeBody`'s answer
-// after it, a regression test.
+// design §11: written with the code, and `writeBody`'s answer after it,
+// a regression test.
 let writtenInNoTime =
     Test.Case(name = "a write given no milliseconds is the socket's Timeout, and writes nothing",
               run = fn() = match connection() {

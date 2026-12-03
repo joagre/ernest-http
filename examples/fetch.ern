@@ -1,38 +1,42 @@
 //
-// Fetch: a JSON document over HTTPS, and its shape
+// Fetch: a JSON document over HTTP, and its shape
 //
-// A command-line tool that fetches the URL named over TLS, the server's
-// certificate checked against the certificates in the file named, and
-// prints the response's status, its content type, its body's size, and the
-// shape of the JSON value the body holds: an object's members, each with
-// its value's kind, an array's length and its elements' kinds, or the
-// scalar. A failure is a line on standard error and the status 1; a body
-// that is not JSON is such a failure, after the status, the content type
-// and the size. Run with other arguments, it says how it is called and ends
-// with status 2.
+// A client that fetches a URL and writes to the file named the response's
+// status, its content type, its body's size, and the shape of the JSON value
+// the body holds: an object's members, each with its value's kind, an
+// array's length and its elements' kinds, or the scalar. The URL is a
+// server's of its own, which listens on the loopback, on a port the system
+// gives, serves one connection, and sends a small document in chunks. A
+// failure, a body that is not JSON among them, is a line on standard error
+// and the status 1. Run with other arguments, it says how it is called and
+// ends with status 2.
 //
-// The URL is read as `https://host:port/path?query`, the port 443 and the
+// The URL is read as `http://host:port/path?query`, the port 80 and the
 // path `/` where either is left out, the host an IPv6 address in brackets
-// where it is one, `https://[::1]:8443/`, and a fragment after `#`
-// dropped. An `http://` URL is refused, since the tool shows TLS, and so
-// are one with user information before an `@` and a text that is no URL,
-// one that holds a space or a character outside ASCII among them.
+// where it is one, `http://[::1]:8080/`, and a fragment after `#` dropped.
+// An `https://` URL is refused, since the client speaks HTTP without TLS,
+// and so are one with user information before an `@` and a text that is no
+// URL, one that holds a space or a character outside ASCII among them.
 //
 // What to look at:
 //
 // - `Uri.parse` reads the URL into its scheme, its authority, its path and
 //   its query, the authority's host and port read too (libs/uri, report
 //   Appendix G.12).
-// - `Tcp.connectTls` opens a socket over TLS, and `Tcp.Verified` checks the
-//   server's certificate against the file's and for the host's name; the
-//   socket is then written and read as any other (report Appendix E.18).
+// - `Tcp.connect` opens a socket, and `Tcp.listen` the server's listener.
+//   Over TLS, `Tcp.listenTls` and `Tcp.connectTls` open the two sockets, and
+//   everything after is the same (report Appendix E.18).
 // - The request is written by `Http.writeRequest`, the response's head is
 //   read by `Http.readResponse`, and its body by `Http.readResponseBody`
-//   from the bytes the head's read took past the head (libs/http, report
-//   Appendix G.11).
+//   from the bytes the head's read took past the head, the chunked coding
+//   decoded (design §8, §9, §11).
+// - The server writes a head that names `Transfer-Encoding: chunked` by
+//   `Http.writeResponse` with an empty body, then each chunk by
+//   `Http.writeChunk`, and the last chunk by `Http.writeChunk` of no bytes
+//   (design §11).
 // - `Json.parse` reads the body's text into a `Json.Value`, which `shape`
 //   takes apart by its constructors (libs/json, report Appendix G.6).
-// - Each step that can fail answers an `Either` of a line to print, and
+// - Each step that can fail answers an `Either` of a line to write, and
 //   `<-` gives up at the first `Left` (report §5.5, §7.1); `Os.arguments`
 //   is the command line, and `Os.exit` ends the program with a status
 //   (report Appendix E.23).
@@ -40,46 +44,114 @@
 //   socket it opens, so the socket closes as the process ends, at a `Left`
 //   that gives up as on success (report Appendix E.18, E.21).
 //
-// Run it from this directory, with the machine's certificates:
+// With the package installed into Ernest by `ern install` of its archive,
+// run it from this directory:
 //
 //     ern build fetch.ern
-//     ern run fetch.erc https://httpbin.org/json /etc/ssl/certs/ca-certificates.crt
+//     ern run fetch.erc shape.txt
+//
+// In a checkout, `make examples` writes build/examples/fetch.txt.
 //
 
 type Target = Target(host : String, port : Int, authority : String, path : String)
 
 export fn main() : Unit =
     match Os.arguments {
-        [url, caFile] ->
-            match Process.run(fn() = fetch(url, Path(caFile))) {
-                Right(Right(#(response, body))) -> report(response, body)
-              | Right(Left(cause)) -> fail(cause)
-              | Left(reason) -> fail("the fetch ended, " <> Io.show(reason))
+        [path] ->
+            match serveAndFetch(Path(path)) {
+                Right(Unit) ->
+                    Unit
+              | Left(cause) -> {
+                    Io.printlnError("fetch: \{cause}");
+                    Os.exit(1)
+                }
             }
       | _ -> {
-            Io.printlnError("usage: fetch URL CAFILE");
+            Io.printlnError("usage: fetch PATH");
             Os.exit(2)
         }
     }
 
-// The line on standard error, and the end of the program with status 1.
-fn fail(cause : String) : Unit = {
-    Io.printlnError("fetch: \{cause}");
-    Os.exit(1)
+// The server started on a free port of the loopback, its document fetched,
+// and the report's lines written to the path.
+fn serveAndFetch(path : Path) : Either(String, Unit) = {
+    let listener <-
+        Either.mapLeft(Tcp.listen("127.0.0.1", 0),
+                       fn(error) = "cannot listen: " <> Io.errorText(error));
+    let port <- Either.mapLeft(Tcp.port(listener), fn(error) = "no port: " <> Io.errorText(error));
+    let _ = spawn(fn() = serveDocument(listener));
+    let fetched = fetchApart("http://127.0.0.1:\{port}/document.json");
+    Tcp.closeListener(listener);
+    let #(response, body) <- fetched;
+    let lines <- report(response, body);
+    Either.mapLeft(Fs.write(path, String.toUtf8(String.join(lines, "\n") <> "\n"), 10000),
+                   fn(error) = {
+                       let errorText = Io.errorText(error);
+                       "cannot write \{path}: \{errorText}"
+                   })
 }
+
+//
+// The server
+//
+
+// One connection accepted and answered. What fails here the client meets
+// as a connection that closed or fell silent, and says so.
+fn serveDocument(listener : Address(Tcp.ListenerMsg)) : Unit =
+    match Tcp.accept(listener, 10000) {
+        Right(socket) -> {
+            let _ = sendDocument(socket);
+            Tcp.close(socket)
+        }
+      | Left(_) ->
+            Unit
+    }
+
+// The request read, and the document written in chunks after a head that
+// names the chunked coding, then the last chunk.
+fn sendDocument(socket : Address(Tcp.SocketMsg)) : Either(Http.SocketError, Unit) = {
+    let _ <- Http.readRequest(socket, <<>>, Http.defaultLimits, 10000);
+    let head =
+        Http.Response(version = Http.http11,
+                      status = 200,
+                      headers = [Http.Header(name = "Content-Type", value = "application/json"),
+                                 Http.Header(name = "Transfer-Encoding", value = "chunked"),
+                                 Http.Header(name = "Connection", value = "close")]);
+    let _ <- Http.writeResponse(socket, head, <<>>, 10000);
+    let _ <-
+        List.tryForEach(documentChunks,
+                        fn(piece) = Http.writeChunk(socket, String.toUtf8(piece), 10000));
+    Http.writeChunk(socket, <<>>, 10000)
+}
+
+// The document the server sends, in the chunks it sends it in, each cut
+// within a member, which the client's read joins again.
+let documentChunks : List(String) =
+    ["{\"title\": \"A small document\", \"count\": 3, \"ra",
+     "tio\": 0.75, \"draft\": false, \"tags\": [\"json\", \"http\", ",
+     "\"chunked\"], \"author\": {\"name\": \"Ada\", \"id\": 7}}"]
 
 //
 // The request and the response
 //
 
+// The fetch run in a process of its own, which closes the socket the fetch
+// opens as it ends.
+fn fetchApart(url : String) : Either(String, #(Http.Response, Bytes)) =
+    match Process.run(fn() = fetch(url)) {
+        Right(fetched) -> fetched
+      | Left(reason) -> Left("the fetch ended, " <> Io.show(reason))
+    }
+
 // The response to a GET of the URL, and its body. Nothing here closes the
-// socket: it is the process's that opened it, which `main` starts for the
-// fetch alone, and closes as that process ends (report Appendix E.18).
-fn fetch(url : String, caFile : Path) : Either(String, #(Http.Response, Bytes)) = {
+// socket: it is the process's that opened it, which `fetchApart` starts for
+// the fetch alone, and closes as that process ends (report Appendix E.18).
+fn fetch(url : String) : Either(String, #(Http.Response, Bytes)) = {
     let target <- targetOf(url);
-    let socket <-
-        Either.mapLeft(Tcp.connectTls(target.host, target.port, Tcp.Verified(caFile), 10000),
-                       fn(error) = connectErrorText(error, target, caFile));
+    let socket <- Either.mapLeft(Tcp.connect(target.host, target.port, 10000), fn(error) = {
+        let errorText = errorText(error);
+        "cannot connect to \{target.authority}: \{errorText}"
+    });
     let request =
         Http.Request(method = "GET",
                      target = target.path,
@@ -104,30 +176,30 @@ fn fetch(url : String, caFile : Path) : Either(String, #(Http.Response, Bytes)) 
 // The most bytes of the response's body.
 let bodyLimit = 10000000
 
-// The host, the port and the path of an `https://` URL, the path with its
+// The host, the port and the path of an `http://` URL, the path with its
 // query, and the `Host` header's value, the host and the port as the URL
 // names them (RFC 9110 §7.2). A URL's scheme is read in any case (RFC 3986
 // §3.1).
 fn targetOf(url : String) : Either(String, Target) = {
     let reference <- Either.fromOptional(Uri.parse(url), "not a URL: " <> Io.show(url));
     match #(Optional.map(reference.scheme, String.toLower), reference.authority) {
-        #(Some("https"), Some(Uri.Authority(userinfo = None, =host, =port))) when host != "" -> {
+        #(Some("http"), Some(Uri.Authority(userinfo = None, =host, =port))) when host != "" -> {
             let path = if reference.path == "" then "/" else reference.path;
             let query = match reference.query {
                 Some(text) -> "?\{text}"
               | None -> ""
             };
             Right(Target(=host,
-                         port = Optional.withDefault(port, 443),
+                         port = Optional.withDefault(port, 80),
                          authority = hostHeader(host, port),
                          path = path <> query))
         }
-      | #(Some("https"), Some(Uri.Authority(userinfo = Some(_)))) ->
+      | #(Some("http"), Some(Uri.Authority(userinfo = Some(_)))) ->
             Left("a URL with user information is refused: \{url}")
-      | #(Some("http"), _) ->
-            Left("an http:// URL is refused, since fetch shows TLS: \{url}")
+      | #(Some("https"), _) ->
+            Left("an https:// URL is refused, since fetch speaks HTTP without TLS: \{url}")
       | _ ->
-            Left("not an https:// URL with a host: \{url}")
+            Left("not an http:// URL with a host: \{url}")
     }
 }
 
@@ -148,20 +220,15 @@ fn hostHeader(host : String, port : Optional(Int)) : String = {
 
 // The status, the content type and the size, then the body's shape, or the
 // failure where the body is not JSON.
-fn report(response : Http.Response, body : Bytes) : Unit = {
-    Io.println("status: " <> statusText(response.status));
+fn report(response : Http.Response, body : Bytes) : Either(String, List(String)) = {
     let contentType = Optional.withDefault(Http.header(response.headers, "Content-Type"), "none");
-    Io.println("content type: \{contentType}");
-    Io.println("body: " <> counted(Bytes.size(body), "byte"));
-    match String.fromUtf8(body) {
-        Some(text) ->
-            match Json.parse(text) {
-                Right(value) -> List.forEach(shape(value), Io.println)
-              | Left(error) -> fail("the body is not JSON: " <> Io.show(error))
-            }
-      | None ->
-            fail("the body is not UTF-8 text")
-    }
+    let text <- Either.fromOptional(String.fromUtf8(body), "the body is not UTF-8 text");
+    let value <-
+        Either.mapLeft(Json.parse(text), fn(error) = "the body is not JSON: " <> Io.show(error));
+    Right(["status: " <> statusText(response.status),
+           "content type: \{contentType}",
+           "body: " <> counted(Bytes.size(body), "byte")]
+              <> shape(value))
 }
 
 // The status and the phrase IANA's registry gives it, where it gives one.
@@ -219,21 +286,6 @@ fn counted(count : Int, noun : String) : String = {
 //
 // Errors
 //
-
-// Why the connection was not made: the file of certificates, which
-// `connectTls` reads before it dials, that cannot be read or holds no
-// certificate, which it answers as `Other`, the file's name and what is
-// wrong, `ca.pem: NotFound`, or what the dial or the handshake met (report
-// Appendix E.18).
-fn connectErrorText(error : Io.Error, target : Target, caFile : Path) : String =
-    match error {
-        Io.Other(text) when String.startsWith(text, "\{caFile}: ") ->
-            "cannot read the certificates in \{text}"
-      | _ -> {
-            let errorText = errorText(error);
-            "cannot connect to \{target.authority}: \{errorText}"
-        }
-    }
 
 fn socketErrorText(error : Http.SocketError) : String =
     match error {

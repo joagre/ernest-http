@@ -95,3 +95,7 @@ The two that cut a head and a chunked body over five reads paced the writer by t
 ## The template's v0.13.5
 
 *2026-12-06.* The repository takes `ernest-template`'s v0.13.5, whose `docs/release.md`, taken whole, has a library's first release end the module's doc block alone with its `since`, as *The module's `since`* did for 0.1.0, where read literally its seventh step asked every declaration's. Nothing else changes. No principle decided it: the template's file comes whole.
+
+## The termination's line goes
+
+*2026-12-06.* joagre/ernest#63 is closed as decided before, and its line goes. Report §12.4, in the installed 0.13.0, already says that a signal before the runtime can take signals, in the host's first fraction of a second, may be lost or may end the program as the host ends it, and §8.6 and §11.8 point there. The line was filed after a search of the report for `SIGTERM` alone, which missed that sentence. The host itself loses it: a plain `erl -noshell` does at the same delays, its defect erlang/otp#12204. An operator signals once a program has said it is ready, as the server's "listening on" says.

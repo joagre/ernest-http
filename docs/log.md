@@ -75,3 +75,7 @@ The two that cut a head and a chunked body over five reads paced the writer by t
 ## The template's v0.13.4
 
 *2026-12-06.* The release takes `ernest-template`'s v0.13.4, which answers joagre/ernest-template#29: v0.13.3's paragraph on an install that needs root said the install compiles nothing again, which a library's `ern install` does in the installation, and left out `make uninstall`. The README's paragraph is replaced whole by the template's, word for word. Here `make uninstall` after an install wrote nothing in the checkout, its one command `ern uninstall http`. No principle decided it: the release's first step did.
+
+## The release's round
+
+*2026-12-06.* The round read what the review's fixes wrote in the README, the module's page and `examples/`, the diff from `ea74046` to `b92ab8e`, with K on the coding model. Of its 11 findings, one was a defect of the page: its sentence on an empty `POST` read as the writer's promise, and now says the program gives the `Content-Length: 0`, the writer adding none. One the template's v0.13.4 had answered, the README's "compiles nothing again"; one was Ernest's, already carried as joagre/ernest#56; and eight were wording, each fixed: the page's response to `HEAD`, `Malformed`'s list, the socket writers' errors, three phrasings, and the README's `package.conf`, the archive's pages and the run of an example by hand. No principle decided them: the review's rules did.

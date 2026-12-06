@@ -28,18 +28,23 @@ Begin with the module's page, which `make doc` writes under `build/doc/`, and th
 
 ## Installing
 
-Each release's archive, `http-<version>.tar.gz`, stands with its checksum on the repository's [releases page](https://github.com/joagre/ernest-http/releases). `sha256sum -c http-<version>.tar.gz.sha256` checks it, and `ern install http-<version>.tar.gz` enters the package into the installation of Ernest, so that a program built where there is no `package.conf` finds `Http`, as the programs of `examples/` do; `ern uninstall http` takes it out. A program with a `package.conf` names the package there instead, by its name, version, URL and digest, the digest the one the archive's `.sha256` holds, and `ern unpack` puts it under `lib/` (report §11.9):
+Each release's archive, `http-<version>.tar.gz`, stands with its checksum on the repository's [releases page](https://github.com/joagre/ernest-http/releases). `sha256sum -c http-<version>.tar.gz.sha256` checks it, and `ern install http-<version>.tar.gz` enters the package into the installation of Ernest, so that a program built where there is no `package.conf` finds `Http`, as the programs of `examples/` do; `ern uninstall http` takes it out. A program with a `package.conf` names the package among its `packages` instead, by its name, version, URL and digest, the first word of the archive's `.sha256`, and `ern unpack` puts it under `lib/` (report §11.9):
 
 ```json
 {
-  "name": "http",
-  "version": "<version>",
-  "url": "https://github.com/joagre/ernest-http/releases/download/v<version>/http-<version>.tar.gz",
-  "sha256": "<64 hexadecimal digits>"
+  "ernest": "0.13.0",
+  "packages": [
+    {
+      "name": "http",
+      "version": "<version>",
+      "url": "https://github.com/joagre/ernest-http/releases/download/v<version>/http-<version>.tar.gz",
+      "sha256": "<64 hexadecimal digits>"
+    }
+  ]
 }
 ```
 
-The archive carries the module's pages: `docs/modules/http.md`, in CommonMark, and its manual page, which `man -M docs/man Ernest.Http` reads from the archive's directory. `ern install` does not put the page where `man` looks.
+The archive carries the module's pages: `docs/modules/http.md`, in CommonMark, and its manual page, which `man -M docs/man Ernest.Http` reads in `http-<version>/`, the directory `tar xzf http-<version>.tar.gz` writes. `ern install` of the archive keeps them in the installation, under `lib/ernest/build/package/lib/http/docs/` beneath its prefix, and puts no page where `man` looks; `make install` from a checkout carries none.
 
 ## Building
 
@@ -67,9 +72,9 @@ A package the program loads is an entry of `package.conf`, its name, version, UR
 
 Everything the program loads beyond the standard library and Ernest's own libraries is a package under `lib/` or the package's own Erlang under `erl/http/`, whose `ebin` `--libs-dir erl` puts on the load path of the tests and the examples.
 
-A program of `examples/` is run with one argument, `build/examples/<program>` followed by the Makefile's `EXAMPLE_SUFFIX`, the path it writes. By hand in a checkout, it runs as `make examples` runs it, `ern run --load-path build --libs-dir erl examples/build/<program>.erc` and its arguments, or, once `make install` has entered the package into the installation, from `examples/` as its opening comment says.
+`make examples` runs each program of `examples/` with one argument, `build/examples/<program>` followed by the Makefile's `EXAMPLE_SUFFIX`, the path it writes. By hand, from the checkout's top once `make examples` has built it, a program runs as `ern run --load-path build --libs-dir erl examples/build/<program>.erc` and its arguments, or, once `make install` has entered the package into the installation, from `examples/` as its opening comment says.
 
-`make doc` writes the module pages, CommonMark, under `build/doc/`, and the manual pages, roff, under `build/man/man3/`; a library's archive carries the module pages under `docs/modules/` and the manual pages under `docs/man/man3/`, which `man -M` reads. `make format` lays the modules out. `make clean` removes what the build wrote and each package `ern unpack` wrote beside its archive, and leaves the archives, a link under `lib/` and what each Erlang application built.
+`make doc` writes the module pages, CommonMark, under `build/doc/`, and the manual pages, roff, under `build/man/man3/`; a library's archive carries the module pages under `docs/modules/` and the manual pages under `docs/man/man3/`, which `man -M` reads. `make format` lays the modules out. `make clean` removes what the build wrote and each package `ern unpack` wrote beside its archive, and leaves the archives, a link under `lib/` and what `erl/http/`'s `make` built.
 
 ## The documents
 

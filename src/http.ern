@@ -208,11 +208,12 @@ export type Error =
     /// A first line that is no request line or no status line, a request
     /// line with no version, a request line or a status line whose version
     /// is not `HTTP/`, a digit, `.` and a digit, and a status line whose
-    /// status is not three digits from 100 to 999 among them; a header line
-    /// with no name or no `:`; a header value holding a carriage return, a
-    /// line feed or a NUL, a request's header folded over two lines among
-    /// them, or bytes that are not UTF-8; or a body whose framing cannot be
-    /// read.
+    /// status is not three digits from 100 to 999 among them, and a request
+    /// line whose method is no token or whose target holds a byte outside
+    /// visible ASCII; a header line with no name, a name that is no token, or
+    /// no `:`; a header value holding a carriage return, a line feed or a
+    /// NUL, a request's header folded over two lines among them, or bytes
+    /// that are not UTF-8; or a body whose framing cannot be read.
     Malformed
   /// A first line past the limit of a line.
   | LineTooLong
@@ -299,12 +300,12 @@ export fn parseRequest(bytes : Bytes, limits : Limits) : Either(Error, Parsed(Re
 
 /// The response whose head `bytes` begin with, and the bytes after the head,
 /// or `Incomplete` where they end before the head's empty line, read as
-/// `parseRequest` reads a request's, but that no empty line before the
+/// `parseRequest` reads a request's, except that no empty line before the
 /// status line is skipped: one is `Malformed`.
 ///
 /// The status line is the version, read as `parseRequest` reads a request
-/// line's, the status, three digits from 100 to 999, and a phrase, which is
-/// dropped. A line whose version or status is of another form,
+/// line's, the status, three digits from 100 to 999, and a phrase, which
+/// may be absent and is dropped. A line whose version or status is of another form,
 /// `HTTP/1.10 200 OK` and `HTTP/1.1 099 Low` among them, is `Malformed`, as
 /// a request line is. A header folded over two lines is read with each
 /// fold, a line break and the spaces and tabs around it, replaced by one
@@ -910,9 +911,9 @@ fn received(read : (Int) -> Either(Io.Error, Bytes),
 /// which a quoted string does not end is `Protocol(Malformed)`. A chunk's
 /// size line is hexadecimal digits, then spaces and tabs, then the
 /// extensions after a `;`, the last two of which may be absent; one of
-/// another form, white space before the size among them, or a chunk's bytes not followed
-/// directly by a line's ending, is `Protocol(Malformed)`, and a trailer is
-/// dropped whatever its form.
+/// another form, white space before the size among them, or a chunk's
+/// bytes not followed directly by a line's ending, is `Protocol(Malformed)`,
+/// and a trailer is dropped whatever its form.
 ///
 /// A client whose request carries `Expect: 100-continue` may hold its body
 /// back until the server answers with status 100 (RFC 9110, section
@@ -1668,9 +1669,10 @@ fn decodedSegments(encoded : List(String), acc : List(String)) : Optional(List(S
 /// phrase for it. Where the headers carry neither `Content-Length` nor
 /// `Transfer-Encoding`, and the status is no 1xx, 204 or 304, a
 /// `Content-Length` of the body's size is written after them (RFC 9110,
-/// section 8.6). A header's value is written as given. A response to a
-/// `HEAD` request is the head a `GET` would get with an empty body, its
-/// `Content-Length` given among the headers (RFC 9110, section 9.3.2).
+/// section 8.6). A header's value is written as given. The writer knows no
+/// request: a response to `HEAD` is given an empty body and, among its
+/// headers, the `Content-Length` a `GET` would get, which the writer would
+/// otherwise write as 0 (RFC 9110, section 9.3.2).
 ///
 /// ### Errors
 ///
@@ -1727,8 +1729,9 @@ fn isBodiless(status : Int) : Bool =
 /// Where the body is not empty and the headers carry neither
 /// `Content-Length` nor `Transfer-Encoding`, a `Content-Length` of the
 /// body's size is written after them; a body is written whatever the
-/// method. A `POST` or a `PUT` with an empty body gives `Content-Length: 0`
-/// among its headers, as RFC 9110, section 8.6 has a client send it.
+/// method, and none to an empty body. A program gives a `POST` or a `PUT`
+/// with an empty body `Content-Length: 0` among its headers, as RFC 9110,
+/// section 8.6 has a client send it.
 ///
 /// ### Errors
 ///
@@ -1739,7 +1742,7 @@ fn isBodiless(status : Int) : Bool =
 /// the word: a method that is no token, an empty one among them, and a
 /// target that is empty or holds a character outside U+0021 to U+007E, the
 /// visible ASCII characters, `/café` among them, whose `é` a client writes
-/// `%C3%A9`. A request's framing is refused besides where its
+/// `%C3%A9`. A request's framing is refused also where its
 /// `Transfer-Encoding` does not name `chunked` last, which leaves its body
 /// no end, and it is read from the headers given, before a `Content-Length`
 /// is added.
@@ -1929,9 +1932,9 @@ export fn chunk(bytes : Bytes) : Bytes =
 ///
 /// Faults where `renderRequest` faults for another reason, at a header's
 /// name, the method, the target, the version, headers whose framing
-/// `readRequestBody` refuses, or a body under a head whose
-/// `Transfer-Encoding` names `chunked` last, with its cause, and nothing is
-/// written.
+/// `readRequestBody` refuses, or a body that is not empty under a head
+/// whose `Transfer-Encoding` names `chunked` last, with its cause, and
+/// nothing is written.
 ///
 /// ### Examples
 ///
@@ -1969,9 +1972,9 @@ export fn writeRequest(socket : Address(Tcp.SocketMsg),
 ///
 /// Faults where `renderResponse` faults for another reason, at a header's
 /// name, the version, the status, headers whose framing `readResponseBody`
-/// refuses, or a body given with a status of 1xx, 204 or 304 or under a
-/// head whose `Transfer-Encoding` names `chunked` last, with its cause, and
-/// nothing is written.
+/// refuses, or a body that is not empty given with a status of 1xx, 204 or
+/// 304 or under a head whose `Transfer-Encoding` names `chunked` last, with
+/// its cause, and nothing is written.
 ///
 /// ### Examples
 ///

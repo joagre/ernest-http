@@ -91,3 +91,7 @@ The two that cut a head and a chunked body over five reads paced the writer by t
 ## Four of Ernest's verdicts agreed
 
 *2026-12-06.* Ernest closed joagre/ernest#55, #58, #59 and #60 as decided before, and their lines go, the verdicts agreed. #55: a failed handshake keeps the host's text, since a constructor for a refused certificate would be Ernest's own sorting of a protocol's alerts, and the known issue's line stands. #58: an example over a resource that no page can give it ends in the bare name of what it declares, the one form an example's shape allows. #59: a hole takes a name or a field, the `let` that feeds it the cost of one spelling. #60: a fault in `Process.run`'s function is the process's own and is reported as any fault is. #53, #54, #56 and #57 are taken for Ernest 0.14.0, and their pointers stay until each closes.
+
+## The template's v0.13.5
+
+*2026-12-06.* The repository takes `ernest-template`'s v0.13.5, whose `docs/release.md`, taken whole, has a library's first release end the module's doc block alone with its `since`, as *The module's `since`* did for 0.1.0, where read literally its seventh step asked every declaration's. Nothing else changes. No principle decided it: the template's file comes whole.

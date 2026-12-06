@@ -1,3 +1,19 @@
 # Changes
 
 Each release's note, newest first, from the first release on. Between releases the next release's section stands first, headed `## x.y.z, unreleased`, and each change writes its lines there in its commit; the release step dates the heading before its tag and copies the section to the release on GitHub, so that the note is written once (`docs/release.md`). In the repository, `docs/release.md` says what a section holds.
+
+## 0.1.0, 2026-12-06
+
+The first release of the package `http`, built with `ern 0.13.0`, from Ernest's archive `ern-0.13.0.tar.gz`: the library `Http` that Ernest 0.12.0 shipped among its own and Ernest 0.13.0 drops, as a package of its own. Each § names a section of the design, `docs/design.md`, which the repository and the archive hold.
+
+**Moving from Ernest 0.12.0's `Http`.** What a program of it changes:
+
+- Ernest is installed anew, `ern 0.13.0`, the release `package.conf` names, and the program changes as Ernest's own notes say, its `CHANGES.md`, installed under `share/doc/ernest/`: README, *Building*.
+- The package is entered into Ernest's installation by `ern install` of its archive, or named in the program's `package.conf` by its name, `http`, its version, its URL and its digest, where Ernest's installation held the library; the module keeps its name, `Http`, and its functions: README, *Installing*.
+- A status line whose version is not `HTTP/`, a digit, `.` and a digit, `HTTP/1.10` among them, or whose status is below 100, `099` among them, is `Malformed`, where it was read as 1.10 or as 99: §5.
+- The writers fault on a version that is not one digit each, on headers whose framing a body's reader refuses, a `Transfer-Encoding` beside a `Content-Length` among them, and on a body that is not empty under headers that frame it as chunked, where they wrote each as given: §11.
+
+The other changes, each where it is read:
+
+- `socketErrorText` words a `SocketError`, the parse's error as `errorText` words it and the socket's as `Io.errorText` does: §10.
+- `examples/web_server.ern` answers `HEAD` with the head alone, and each example runs by hand from a checkout once `make install` has entered the package: each example's first comment.

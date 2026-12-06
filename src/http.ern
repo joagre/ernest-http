@@ -265,8 +265,13 @@ export type SocketError =
 /// which is read as written, `HTTP/2.0` as `Version(major = 2, minor = 0)`.
 /// A line without a version, as HTTP/0.9 wrote it, or whose third word is
 /// no version, `HTTP/1.10` among them, is `Malformed`, and so is a status
-/// line. One empty line before the request line is skipped, as RFC 9112,
-/// section 2.2 has a server skip it, and a second is `Malformed`.
+/// line. The method is a token, one or more of the ASCII letters and digits
+/// and of ``!#$%&'*+-.^_`|~``, and the target is visible ASCII, U+0021 to
+/// U+007E: a request line whose method or target is otherwise, `G@T` or
+/// `/café`, is `Malformed`, and so is a header line whose name is no token,
+/// `Host : a` among them. One empty line before the request line is
+/// skipped, as RFC 9112, section 2.2 has a server skip it, and a second is
+/// `Malformed`.
 ///
 /// A first line past `limits.line` bytes is `LineTooLong`. A header line past
 /// it, and header lines past `limits.headers` bytes together, are
@@ -294,7 +299,8 @@ export fn parseRequest(bytes : Bytes, limits : Limits) : Either(Error, Parsed(Re
 
 /// The response whose head `bytes` begin with, and the bytes after the head,
 /// or `Incomplete` where they end before the head's empty line, read as
-/// `parseRequest` reads a request's.
+/// `parseRequest` reads a request's, but that no empty line before the
+/// status line is skipped: one is `Malformed`.
 ///
 /// The status line is the version, read as `parseRequest` reads a request
 /// line's, the status, three digits from 100 to 999, and a phrase, which is
@@ -884,7 +890,8 @@ fn received(read : (Int) -> Either(Io.Error, Bytes),
 
 /// The body of `request`, which `socket` sends after the bytes `carried`,
 /// read within `ms` milliseconds, and the bytes read after it; at most
-/// `limit` bytes.
+/// `limit` bytes as they come on the connection, the chunked coding's
+/// framing among them.
 ///
 /// Where `Transfer-Encoding` names `chunked` last, the chunks are decoded,
 /// each chunk's extensions and the trailers after the last chunk dropped;
@@ -901,8 +908,9 @@ fn received(read : (Int) -> Either(Io.Error, Bytes),
 /// parameter, `chunked;q=1`, is not `chunked`, and a header that names no
 /// coding is read as naming another last. A `Transfer-Encoding` value in
 /// which a quoted string does not end is `Protocol(Malformed)`. A chunk's
-/// size line is hexadecimal digits, spaces and tabs, and the extensions
-/// after a `;`; one of another form, or a chunk's bytes not followed
+/// size line is hexadecimal digits, then spaces and tabs, then the
+/// extensions after a `;`, the last two of which may be absent; one of
+/// another form, white space before the size among them, or a chunk's bytes not followed
 /// directly by a line's ending, is `Protocol(Malformed)`, and a trailer is
 /// dropped whatever its form.
 ///
@@ -1660,7 +1668,9 @@ fn decodedSegments(encoded : List(String), acc : List(String)) : Optional(List(S
 /// phrase for it. Where the headers carry neither `Content-Length` nor
 /// `Transfer-Encoding`, and the status is no 1xx, 204 or 304, a
 /// `Content-Length` of the body's size is written after them (RFC 9110,
-/// section 8.6). A header's value is written as given.
+/// section 8.6). A header's value is written as given. A response to a
+/// `HEAD` request is the head a `GET` would get with an empty body, its
+/// `Content-Length` given among the headers (RFC 9110, section 9.3.2).
 ///
 /// ### Errors
 ///
@@ -1717,7 +1727,8 @@ fn isBodiless(status : Int) : Bool =
 /// Where the body is not empty and the headers carry neither
 /// `Content-Length` nor `Transfer-Encoding`, a `Content-Length` of the
 /// body's size is written after them; a body is written whatever the
-/// method.
+/// method. A `POST` or a `PUT` with an empty body gives `Content-Length: 0`
+/// among its headers, as RFC 9110, section 8.6 has a client send it.
 ///
 /// ### Errors
 ///

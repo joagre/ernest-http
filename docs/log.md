@@ -67,3 +67,7 @@ The two that cut a head and a chunked body over five reads paced the writer by t
 ## The template's v0.13.3
 
 *2026-12-06.* The release takes `ernest-template`'s v0.13.3, which answers joagre/ernest-template#27: where Ernest's installation needs root, `sudo make install` built the library as root in the checkout. The README's *Building* gains the template's paragraph word for word, `make` first as yourself and then `sudo env PATH="$PATH" make install`, and the Makefile comes whole. Here a `make install` after a `make` wrote no file in the checkout, its stage made and removed, which the template's sentence rests on. No principle decided it: the release's first step did.
+
+## The release's review
+
+*2026-12-06.* The release 0.1.0's review read `ea74046` with K, the cold reader, alone, as `docs/release.md` has a release before the program is first recommended to others; K ran on the stronger documents model once, and its round runs on the coding model, the user's word for this release, to spare the stronger model's allowance. Of its 24 findings, 14 were fixed, K2 to K15, two of K15's five points dropped; one was carried to the template, K1, which its v0.13.2 answered; seven were carried to Ernest, K17 to K23, as joagre/ernest#54 to #60; and one was dropped, K24. Of K16's four wants, one was built, `socketErrorText`, one carried to Ernest as joagre/ernest#53, one became a known issue and one was dropped.

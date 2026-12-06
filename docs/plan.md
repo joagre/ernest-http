@@ -6,7 +6,7 @@ Read *Where we are* first, then the milestones to come, in order; the table of m
 
 ## Where we are
 
-Begun from `ernest-template` at `v0.12.5` and brought to `v0.13.1`, with the library `Http` as Ernest 0.12.0 shipped it, which Ernest 0.13.0 drops; this repository holds it as the package `http`, on Ernest 0.13.0, which is published. The library is a package, its design, its shim under `erl/http/` and its tests its own, its examples run themselves, and `make test` passes. What remains is the first release.
+Begun from `ernest-template` at `v0.12.5` and brought to `v0.13.4`, with the library `Http` as Ernest 0.12.0 shipped it, which Ernest 0.13.0 drops; this repository holds it as the package `http`, on Ernest 0.13.0, which is published. The library is a package, its design, its shim under `erl/http/` and its tests its own, its examples run themselves, and `make test` passes. The first release, 0.1.0, is reviewed and tagged; its push waits on Ernest's session's run of the examples from its archive, and on the user's word.
 
 ## Milestone 1: the package `http`
 

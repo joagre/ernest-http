@@ -79,3 +79,7 @@ The two that cut a head and a chunked body over five reads paced the writer by t
 ## The release's round
 
 *2026-12-06.* The round read what the review's fixes wrote in the README, the module's page and `examples/`, the diff from `ea74046` to `b92ab8e`, with K on the coding model. Of its 11 findings, one was a defect of the page: its sentence on an empty `POST` read as the writer's promise, and now says the program gives the `Content-Length: 0`, the writer adding none. One the template's v0.13.4 had answered, the README's "compiles nothing again"; one was Ernest's, already carried as joagre/ernest#56; and eight were wording, each fixed: the page's response to `HEAD`, `Malformed`'s list, the socket writers' errors, three phrasings, and the README's `package.conf`, the archive's pages and the run of an example by hand. No principle decided them: the review's rules did.
+
+## The module's `since`
+
+*2026-12-06.* The first release writes `since 0.1.0` at the end of the module's doc block alone, and each exported declaration takes the module's, as report Appendix E.0 has a declaration's `since` be its module's unless one of its own, a later one, ends its doc block. That reverses *The package's own words*, which had the first release write it on each exported declaration. A declaration that appears in a later release ends its doc block with that release's. The other way wrote the same line on some forty declarations. Principle 2 decided: when the module appeared is said once.

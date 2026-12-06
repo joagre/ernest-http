@@ -79,6 +79,8 @@
 ///
 /// `Tcp` for the sockets the readers read, `Bytes` for what they answer,
 /// `Uri` for a target's components.
+///
+/// since 0.1.0
 
 /// A version of HTTP, `HTTP/1.0` being `Version(major = 1, minor = 0)`;
 /// `http11` is HTTP/1.1.

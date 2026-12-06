@@ -87,3 +87,7 @@ The two that cut a head and a chunked body over five reads paced the writer by t
 ## A termination lost while `ern run` starts
 
 *2026-12-06.* The release's archive, `ern install`ed into a scratch installation of Ernest 0.13.0, ran both examples in both their ways. A `kill -TERM` sent to `examples/web_server.ern` as it started was lost, and the server listened on. A program that only sleeps showed it in 4 of 14 runs when the signal came within 0.1 seconds of `ern run`, against report §8.6, which has a termination end a program as a return of `main` does. It is Ernest's, carried as joagre/ernest#63; the examples write nothing around it. Principle 1 decided the finding: an operator's stop is lost by its timing.
+
+## Four of Ernest's verdicts agreed
+
+*2026-12-06.* Ernest closed joagre/ernest#55, #58, #59 and #60 as decided before, and their lines go, the verdicts agreed. #55: a failed handshake keeps the host's text, since a constructor for a refused certificate would be Ernest's own sorting of a protocol's alerts, and the known issue's line stands. #58: an example over a resource that no page can give it ends in the bare name of what it declares, the one form an example's shape allows. #59: a hole takes a name or a field, the `let` that feeds it the cost of one spelling. #60: a fault in `Process.run`'s function is the process's own and is reported as any fault is. #53, #54, #56 and #57 are taken for Ernest 0.14.0, and their pointers stay until each closes.

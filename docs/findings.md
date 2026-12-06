@@ -2,14 +2,6 @@
 
 The release 0.1.0's review, read at `ea74046` by K, the cold reader, as `docs/release.md`'s third step has it. A line each until it is done, dropped or planned; K's whole list stands below the lines.
 
-## Defects
-
-- **K1.** A library's `make release` fails on Ernest 0.13.0: the recipe moves `docs/modules/index.md`, and 0.13.0's `ern doc` writes `_index.md`. The Makefile is the template's: carried to it as joagre/ernest-template#26, which its v0.13.2 answers, taken here.
-- **K2.** `examples/web_server.ern` answers `HEAD` with a body, since `handle` never reads the method.
-- **K3.** `parseResponse` reads `HTTP/1.1 099 Odd` as the status 99, which `renderResponse` faults on, where the design's §11 says a status line's reader refuses a status outside 100 to 999. Decided with K4: both readers refuse a status below 100, the design's §5 says so.
-- **K4.** `renderRequest` and `renderResponse` write a version `parseRequest` refuses, `HTTP/1.10` and `HTTP/-1.1`, where they fault on a method, a target or a header the reader refuses. Decided with K3: a version is one digit each in both first lines, both readers refuse another and both writers fault on it, the design's §5 and §11 say so.
-- **K5.** A body given with a head that names `Transfer-Encoding: chunked` is written raw after the head, unframed. Decided: a body that is not empty under a head whose last transfer coding is `chunked` faults the caller, the design's §11 says so.
-
 ## Clarity
 
 - **K6.** No way is given to run an example by hand in a checkout: the headers say only "with the package installed".
@@ -18,22 +10,9 @@ The release 0.1.0's review, read at `ea74046` by K, the cold reader, as `docs/re
 - **K9.** `parseResponse`'s page says a response is read as a request is, but no empty line before the status line is skipped.
 - **K10.** The chunk size line's wording, "hexadecimal digits, spaces and tabs", reads as if white space may come first.
 - **K11.** That a body's `limit` counts the chunked coding's framing is not in the first sentence.
-- **K12.** The README's block calls `socketErrorText`, which it does not show.
 - **K13.** The README's *Installing* shows no `package.conf` entry to copy, and no place where an installed package's pages stand.
 - **K14.** The README's sentences on submodules under `erl/` and `--recursive` do not fit: `erl/http` is the package's own Erlang, tracked, which the README never names.
-- **K15.** Smaller points: a `POST` with an empty body is written with no `Content-Length: 0`; the page's client example leaves its socket open at a `Left`; the examples cite the design's sections without naming `docs/design.md`; the headers' commands leave `visits.txt`, `jar` and `shape.txt` in a checkout; `fetch` asks for a certificate file for an `http://` URL.
-- **K16.** Wanted and not found: a function that words a `SocketError`; a reader of a query's or a form body's pairs; an example of the keep-alive loop; a writer of `Set-Cookie`.
-
-## Ernest's
-
-- **K17.** `Tcp.connectTls` sometimes answers `Left(Io.Closed)` for a certificate that fails the check, where its page says `Left(Other(text))`; intermittent, and the far end closing first is not ruled out.
-- **K18.** A TLS failure's text is the host's raw line, which a program cannot match.
-- **K19.** `man Ernest.Http` finds nothing after `ern install`, and the guide's §9.6 does not say where an installed package's pages stand.
-- **K20.** `ern build` repeats `no module Http under the source root or on the load path` at every use, with no word that a package may provide it.
-- **K21.** A doc example that only declares a function must end in a bare name, which reads as a stray word: six sites on the page.
-- **K22.** A hole takes a name or a field only, so a `let` is written to feed it: 18 sites.
-- **K23.** `Process.run` prints a fault's trace though its caller holds it as `Left(Fault(...))`.
-- **K24.** A constructor of named fields is no function, so `fn(#(name, value)) = Http.Header(=name, =value)` is written three times.
+- **K15.** Smaller points: a `POST` with an empty body is written with no `Content-Length: 0`, which no page tells the caller to give; the examples cite the design's sections without naming `docs/design.md`.
 
 ## K's list
 

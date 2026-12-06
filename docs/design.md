@@ -38,6 +38,7 @@ Http.writeResponse : (Address(Tcp.SocketMsg), Response, Bytes, Int) -> Either(So
 Http.writeChunk : (Address(Tcp.SocketMsg), Bytes, Int) -> Either(SocketError, Unit) // one chunk, as chunk writes it; empty bytes the last chunk
 Http.writeBody : (Address(Tcp.SocketMsg), Bytes, Int) -> Either(SocketError, Unit) // bytes of a body as they are, a later piece of one the head's Content-Length counts
 Http.errorText : (Error) -> String // the error in words
+Http.socketErrorText : (SocketError) -> String // the error of a function over a socket in words
 Http.header : (List(Header), String) -> Optional(String) // the first value under the name, in any case
 Http.headers : (List(Header), String) -> List(String) // every value under the name, in order
 Http.elements : (List(Header), String) -> List(String) // every element of the values under the name, parted at commas, in order
@@ -101,7 +102,7 @@ A line of the chunked coding ends as a head's does, in a line feed with or witho
 
 ## 10. Errors in words
 
-`errorText(error)` is the error in words, which stand after a program's own: `malformed`, `line too long`, `headers too large` and `body too large`, for the four constructors in their order in `Error`.
+`errorText(error)` is the error in words, which stand after a program's own: `malformed`, `line too long`, `headers too large` and `body too large`, for the four constructors in their order in `Error`. `socketErrorText(error)` is `errorText` of a `Protocol(error)` and `Io.errorText` of a `Socket(error)` (report Appendix E.1).
 
 ## 11. Writing
 

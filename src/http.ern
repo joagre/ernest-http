@@ -206,11 +206,13 @@ export let defaultLimits : Limits = Limits(line = 8192, headers = 65536)
 /// ```
 export type Error =
     /// A first line that is no request line or no status line, a request
-    /// line with no version and a status line whose status is not three
-    /// digits among them; a header line with no name or no `:`; a header
-    /// value holding a carriage return, a line feed or a NUL, a request's
-    /// header folded over two lines among them, or bytes that are not UTF-8;
-    /// or a body whose framing cannot be read.
+    /// line with no version, a request line or a status line whose version
+    /// is not `HTTP/`, a digit, `.` and a digit, and a status line whose
+    /// status is not three digits from 100 to 999 among them; a header line
+    /// with no name or no `:`; a header value holding a carriage return, a
+    /// line feed or a NUL, a request's header folded over two lines among
+    /// them, or bytes that are not UTF-8; or a body whose framing cannot be
+    /// read.
     Malformed
   /// A first line past the limit of a line.
   | LineTooLong
@@ -294,11 +296,13 @@ export fn parseRequest(bytes : Bytes, limits : Limits) : Either(Error, Parsed(Re
 /// or `Incomplete` where they end before the head's empty line, read as
 /// `parseRequest` reads a request's.
 ///
-/// The status is three digits, and a status line whose status is not is
-/// `Malformed`, as a request line is; the line's phrase is dropped. A
-/// header folded over two lines is read with each fold, a line break and
-/// the spaces and tabs around it, replaced by one space (RFC 9112, section
-/// 5.2), where `parseRequest` refuses it.
+/// The status line is the version, read as `parseRequest` reads a request
+/// line's, the status, three digits from 100 to 999, and a phrase, which is
+/// dropped. A line whose version or status is of another form,
+/// `HTTP/1.10 200 OK` and `HTTP/1.1 099 Low` among them, is `Malformed`, as
+/// a request line is. A header folded over two lines is read with each
+/// fold, a line break and the spaces and tabs around it, replaced by one
+/// space (RFC 9112, section 5.2), where `parseRequest` refuses it.
 ///
 /// ### Examples
 ///
@@ -440,11 +444,13 @@ fn requestHeading(bytes : Bytes,
     }
 
 // design §5: the status line the bytes begin with, as the response's
-// heading, or `None` where the bytes end inside it. The host reads a status
-// of any count of digits, `0200` as 200, so the line's second word is read
-// again as the three digits RFC 9112, section 4 writes, and its phrase is
-// dropped: the status's is `reason`'s. A line the host cannot read is held
-// to the line's limit, as a request's is.
+// heading, or `None` where the bytes end inside it. The host reads a version
+// past its form, `HTTP/1.10` as 1.10, and a status of any count of digits,
+// `0200` as 200 and `099` as 99, so the line's first word is read again as
+// the version RFC 9112, section 2.3 writes, and its second as the three
+// digits section 4 writes, from 100 to 999; its phrase is dropped: the
+// status's is `reason`'s. A line the host cannot read is held to the line's
+// limit, as a request's is.
 fn responseHeading(bytes : Bytes, limits : Limits) : Either(Error, Optional(Heading(Response))) =
     if Bytes.isEmpty(bytes) then
         Right(None)
@@ -459,14 +465,12 @@ fn responseHeading(bytes : Bytes, limits : Limits) : Either(Error, Optional(Head
             Left(LineTooLong)
       | StatusLine(=major, =minor, =status, =rest) ->
             match words(lineOf(bytes, rest), 0, []) {
-                _ :: word :: _ ->
-                    if isStatus(word) then {
-                        let make =
-                            fn(headers) =
-                                Response(version = Version(=major, =minor), =status, =headers);
-                        Right(Some(Heading(=make, sender = Server, headers = [], taken = 0, =rest)))
-                    } else
-                        Left(Malformed)
+                version :: word :: _ when isVersion(version) && isStatus(word) -> {
+                    let make =
+                        fn(headers) =
+                            Response(version = Version(=major, =minor), =status, =headers);
+                    Right(Some(Heading(=make, sender = Server, headers = [], taken = 0, =rest)))
+                }
               | _ ->
                     Left(Malformed)
             }
@@ -687,11 +691,13 @@ fn isVersion(word : Bytes) : Bool =
             false
     }
 
-// Whether a word is a status, three digits.
+// Whether a word is a status, three digits from 100 to 999.
 fn isStatus(word : Bytes) : Bool =
     match word {
-        <<hundreds, tens, ones>> -> isDigit(hundreds) && isDigit(tens) && isDigit(ones)
-      | _ -> false
+        <<hundreds, tens, ones>> ->
+            hundreds != 0x30 && isDigit(hundreds) && isDigit(tens) && isDigit(ones)
+      | _ ->
+            false
     }
 
 fn isDigit(byte : Int) : Bool =
@@ -756,10 +762,11 @@ export fn readRequest(socket : Address(Tcp.SocketMsg),
 /// ### Examples
 ///
 /// A client that asks for a page and reads the response and its body, which
-/// may run to the connection's close:
+/// may run to the connection's close. It runs under `Process.run`, whose
+/// process closes the socket as it ends, after a `Left` at any step too:
 ///
 /// ```ernest
-/// {
+/// fn fetch() : Either(Http.SocketError, Bytes) = {
 ///     let socket <- Either.mapLeft(Tcp.connect("example.com", 80, 5000), Http.Socket);
 ///     let request =
 ///         Http.Request(method = "GET",
@@ -769,9 +776,10 @@ export fn readRequest(socket : Address(Tcp.SocketMsg),
 ///     let _ <- Http.writeRequest(socket, request, <<>>, 5000);
 ///     let #(response, carried) <- Http.readResponse(socket, <<>>, Http.defaultLimits, 10000);
 ///     let #(body, _) <- Http.readResponseBody(socket, carried, response, 1000000, 10000);
-///     Tcp.close(socket);
 ///     Right(body)
 /// }
+///
+/// Process.run(fetch)
 /// ```
 export fn readResponse(socket : Address(Tcp.SocketMsg),
                        carried : Bytes,
@@ -1147,8 +1155,7 @@ fn toClose(reading : Reading, bytes : Bytes) : Either(SocketError, #(Bytes, Byte
 /// `Malformed`, `line too long` for `LineTooLong`, `headers too large` for
 /// `HeadersTooLarge` and `body too large` for `BodyTooLarge`.
 ///
-/// A `SocketError` is worded by a `match` of the two: `Protocol(error)` by
-/// `errorText`, `Socket(error)` by `Io.errorText`.
+/// A `SocketError` is worded by `socketErrorText`.
 ///
 /// ### Examples
 ///
@@ -1174,6 +1181,29 @@ export fn errorText(error : Error) : String =
       | LineTooLong -> "line too long"
       | HeadersTooLarge -> "headers too large"
       | BodyTooLarge -> "body too large"
+    }
+
+/// The error of a function over a socket in words, to stand after a
+/// program's own: `errorText(error)` for `Protocol(error)`, and
+/// `Io.errorText(error)` for `Socket(error)`.
+///
+/// ### Examples
+///
+/// A read that met its milliseconds, said after the program's words:
+///
+/// ```ernest
+/// "cannot read the response: " <> Http.socketErrorText(Http.Socket(Io.Timeout))
+/// // => "cannot read the response: timed out"
+/// ```
+///
+/// ```ernest
+/// Http.socketErrorText(Http.Protocol(Http.HeadersTooLarge))
+/// // => "headers too large"
+/// ```
+export fn socketErrorText(error : SocketError) : String =
+    match error {
+        Protocol(error) -> errorText(error)
+      | Socket(error) -> Io.errorText(error)
     }
 
 /// The first value under `name` in `headers`, the names compared in any
@@ -1610,11 +1640,14 @@ fn decodedSegments(encoded : List(String), acc : List(String)) : Optional(List(S
 ///
 /// A header's name that is no token, one or more of the ASCII letters and
 /// digits and of ``!#$%&'*+-.^_`|~`` (RFC 9110, section 5.6.2), a header's
-/// value holding a carriage return, a line feed or U+0000, a status that is
-/// not three digits, from 100 to 999 (RFC 9112, section 4), and a body that
-/// is not empty given with a status of 1xx, 204 or 304 are each a program's
-/// own error, and fault the caller, the cause naming the header or the
-/// status.
+/// value holding a carriage return, a line feed or U+0000, a version whose
+/// major or minor is not one digit, 0 to 9 (RFC 9112, section 2.3), a
+/// status that is not three digits, from 100 to 999 (RFC 9112, section 4),
+/// and a body that is not empty given with a status of 1xx, 204 or 304, or
+/// under a head whose `Transfer-Encoding` names `chunked` last, its codings
+/// read as `readResponseBody` reads them, are each a program's own error,
+/// and fault the caller, the cause naming the header, the version, the
+/// status or `Transfer-Encoding`.
 ///
 /// ### Examples
 ///
@@ -1629,8 +1662,10 @@ fn decodedSegments(encoded : List(String), acc : List(String)) : Optional(List(S
 /// ```
 export fn renderResponse(response : Response, body : Bytes) : Bytes = {
     let Response(=version, =status, =headers) = response;
+    checkVersion(version);
     checkStatus(status);
     checkBodiless(status, body);
+    checkChunked(headers, body);
     let versionName = versionText(version);
     let phrase = reason(status);
     let statusLine = "\{versionName} \{status} \{phrase}";
@@ -1653,12 +1688,13 @@ fn isBodiless(status : Int) : Bool =
 ///
 /// ### Errors
 ///
-/// A header faults the caller as `renderResponse` says, and so do a
-/// method and a target `parseRequest` would refuse, its cause naming the
-/// word: a method that is no token, an empty one among them, and a target
-/// that is empty or holds a character outside U+0021 to U+007E, the
-/// visible ASCII characters, `/café` among them, whose `é` a client writes
-/// `%C3%A9`.
+/// A header, a version, and a body that is not empty under a head whose
+/// `Transfer-Encoding` names `chunked` last fault the caller as
+/// `renderResponse` says, and so do a method and a target `parseRequest`
+/// would refuse, its cause naming the word: a method that is no token, an
+/// empty one among them, and a target that is empty or holds a character
+/// outside U+0021 to U+007E, the visible ASCII characters, `/café` among
+/// them, whose `é` a client writes `%C3%A9`.
 ///
 /// ### Examples
 ///
@@ -1677,6 +1713,8 @@ export fn renderRequest(request : Request, body : Bytes) : Bytes = {
     let Request(=method, =target, =version, =headers) = request;
     checkMethod(method);
     checkTarget(target);
+    checkVersion(version);
+    checkChunked(headers, body);
     let versionName = versionText(version);
     let requestLine = "\{method} \{target} \{versionName}";
     written(requestLine, if Bytes.isEmpty(body) then headers else withLength(headers, body), body)
@@ -1705,6 +1743,20 @@ fn written(first : String, headers : List(Header), body : Bytes) : Bytes = {
 }
 
 // design §11: faults the writer, as a program's own error, where the
+// version would not read back, as `parseRequest` and `parseResponse` read
+// it: one whose major or minor is not one digit, 0 to 9.
+fn checkVersion(version : Version) : Unit =
+    if isOneDigit(version.major) && isOneDigit(version.minor) then
+        Unit
+    else {
+        let versionName = versionText(version);
+        fault("the version \{versionName} is not a digit, a point and a digit")
+    }
+
+fn isOneDigit(number : Int) : Bool =
+    number >= 0 && number <= 9
+
+// design §11: faults the writer, as a program's own error, where the
 // status would not read back, as `parseResponse` reads it: one that is not
 // three digits, from 100 to 999.
 fn checkStatus(status : Int) : Unit =
@@ -1718,6 +1770,24 @@ fn checkBodiless(status : Int, body : Bytes) : Unit =
         fault("a response of status \{status} has no body, and one of \{size} bytes was given")
     } else
         Unit
+
+// design §11: faults the writer, as a program's own error, where a body is
+// given under a head whose last transfer coding is chunked, whose body is
+// the chunks written after the head.
+fn checkChunked(headers : List(Header), body : Bytes) : Unit =
+    if isChunked(headers) && !Bytes.isEmpty(body) then {
+        let size = Bytes.size(body);
+        fault("a head whose Transfer-Encoding names chunked last takes its body in chunks, and one "
+                  <> "of \{size} bytes was given")
+    } else
+        Unit
+
+// design §9: whether the headers' last transfer coding is chunked, the
+// codings the elements of their `Transfer-Encoding` values, compared in any
+// case of the letters `A` to `Z`, as a body's reader reads them.
+fn isChunked(headers : List(Header)) : Bool =
+    Optional.map(List.last(elements(headers, "Transfer-Encoding")), String.toAsciiLower)
+        == Some("chunked")
 
 // design §11: faults the writer, as a program's own error, where the
 // method would not read back, as `parseRequest` reads it: one that is no
@@ -1810,7 +1880,9 @@ export fn chunk(bytes : Bytes) : Bytes =
 /// ### Errors
 ///
 /// Faults where `renderRequest` faults for another reason, at a header's
-/// name, the method or the target, with its cause, and nothing is written.
+/// name, the method, the target, the version, or a body under a head whose
+/// `Transfer-Encoding` names `chunked` last, with its cause, and nothing is
+/// written.
 ///
 /// ### Examples
 ///
@@ -1847,8 +1919,9 @@ export fn writeRequest(socket : Address(Tcp.SocketMsg),
 /// ### Errors
 ///
 /// Faults where `renderResponse` faults for another reason, at a header's
-/// name, the status, or a body given with a status of 1xx, 204 or 304, with
-/// its cause, and nothing is written.
+/// name, the version, the status, or a body given with a status of 1xx, 204
+/// or 304 or under a head whose `Transfer-Encoding` names `chunked` last,
+/// with its cause, and nothing is written.
 ///
 /// ### Examples
 ///
@@ -2588,7 +2661,7 @@ let malformed =
 // runs of spaces and tabs, the phrase after a status dropped, an empty
 // one among them, and a method, a target and a header's name are read as
 // the client wrote them, where the host reads a name it knows as its own
-// atom and recapitalizes one it does not.
+// atom and recapitalizes one it does not; a status below 100 is no status.
 let asWritten =
     Test.Case(name = "a line's words are parted at runs of blanks, and read as written",
               run = fn() = {
@@ -2617,7 +2690,7 @@ let asWritten =
                                                               value = "k")])),
                                [Some(#(1, 200)),
                                 Some(#(1, 200)),
-                                Some(#(1, 99)),
+                                None,
                                 Some(#(1, 404)),
                                 Some(#(1, 404)),
                                 Some(#(0, 200))]))
@@ -2862,12 +2935,14 @@ let nameToken = Test.Case(name = "a header whose name holds U+007F is malformed"
 })
 
 // design §2, §5: a regression test, written after the code: a method
-// holding U+007F, which the host read as a token's, was read, and bytes
-// that are exactly an empty line passed a line's limit of 1, which the
-// host does not check for them. With them, a line that begins with a
-// blank and a version past its form are malformed, and a status line's
-// version is read as written. It does not cover a line the cases of
-// `malformed`, `asWritten`, `threeDigits` and `lineTooLong` do not name.
+// holding U+007F, which the host read as a token's, was read, bytes that
+// are exactly an empty line passed a line's limit of 1, which the host does
+// not check for them, and a status line's version past its form was read
+// as the host read it, `HTTP/1.10` as 1.10 and `HTTP/12.3` as 12.3. With
+// them, a line that begins with a blank and a version past its form, a
+// request line's or a status line's, are malformed. It does not cover a
+// line the cases of `malformed`, `asWritten`, `threeDigits` and
+// `lineTooLong` do not name.
 let firstLines =
     Test.Case(name = "a first line is read by its words, a request's method a token", run = fn() = {
         let requests =
@@ -2881,21 +2956,17 @@ let firstLines =
              "HTTP/1.1x 200 OK\r\n\r\n",
              "HTTP/1. 200 OK\r\n\r\n",
              "http/1.1 200 OK\r\n\r\n",
-             "HTTP/1.1.1 200 OK\r\n\r\n"];
-        let version =
-            fn(text) =
-                Optional.map(headOf(parseResponse(String.toUtf8(text), defaultLimits)),
-                             fn(response) = response.version);
+             "HTTP/1.1.1 200 OK\r\n\r\n",
+             "HTTP/1.10 200 OK\r\n\r\n",
+             "HTTP/12.3 200 OK\r\n\r\n"];
         Test.equal(#(List.map(requests,
                               fn(text) = parseRequest(String.toUtf8(text), defaultLimits)),
                      List.map(responses,
                               fn(text) = parseResponse(String.toUtf8(text), defaultLimits)),
-                     parseRequest(String.toUtf8("\r\n"), Limits(line = 1, headers = 0)),
-                     List.map(["HTTP/1.10 200 OK\r\n\r\n", "HTTP/12.3 200 OK\r\n\r\n"], version)),
+                     parseRequest(String.toUtf8("\r\n"), Limits(line = 1, headers = 0))),
                    #(List.repeat(Left(Malformed), List.size(requests)),
                      List.repeat(Left(Malformed), List.size(responses)),
-                     Left(LineTooLong),
-                     [Some(Version(major = 1, minor = 10)), Some(Version(major = 12, minor = 3))]))
+                     Left(LineTooLong)))
     })
 
 // design §2: the host's reading of a first line, a request line or a status
@@ -2995,15 +3066,23 @@ let hostRequestLine =
                               RequestLine(major = 1, minor = 1, rest = <<>>)]))
 
 // design §2: what `Http` reads again of a status line: the host reads a
-// status of any count of digits, dropping a leading zero. Written with the
-// code.
+// status of any count of digits, dropping a leading zero, and a version's
+// numbers of any count of digits. Written with the code, the versions and
+// the status below 100 after it.
 let hostStatusLine =
     Test.Case(name = "the host reads a status of any count of digits, which Http reads again",
               run = fn() =
-                  Test.equal(List.map(["HTTP/1.1 0200 OK\r\n", "HTTP/1.1 20 OK\r\n"],
+                  Test.equal(List.map(["HTTP/1.1 0200 OK\r\n",
+                                       "HTTP/1.1 20 OK\r\n",
+                                       "HTTP/1.1 099 Low\r\n",
+                                       "HTTP/1.10 200 OK\r\n",
+                                       "HTTP/12.3 200 OK\r\n"],
                                       fn(text) = readFirst(String.toUtf8(text), 0)),
                              [StatusLine(major = 1, minor = 1, status = 200, rest = <<>>),
-                              StatusLine(major = 1, minor = 1, status = 20, rest = <<>>)]))
+                              StatusLine(major = 1, minor = 1, status = 20, rest = <<>>),
+                              StatusLine(major = 1, minor = 1, status = 99, rest = <<>>),
+                              StatusLine(major = 1, minor = 10, status = 200, rest = <<>>),
+                              StatusLine(major = 12, minor = 3, status = 200, rest = <<>>)]))
 
 // design §2: what `Http` reads again of a header: the host reads a header
 // with no name, and answers a folded value with its line break, and a value
@@ -3058,6 +3137,19 @@ let errorWords =
                   Test.equal(List.map([Malformed, LineTooLong, HeadersTooLarge, BodyTooLarge],
                                       errorText),
                              ["malformed", "line too long", "headers too large", "body too large"]))
+
+// design §10: an error of a function over a socket in words, the parse's
+// as `errorText` words it and the socket's as `Io.errorText` does. Written
+// with the code.
+let socketErrorWords =
+    Test.Case(name = "an error over a socket is in the parse's words or the socket's",
+              run = fn() =
+                  Test.equal(List.map([Protocol(Malformed),
+                                       Protocol(BodyTooLarge),
+                                       Socket(Io.Timeout),
+                                       Socket(Io.Closed)],
+                                      socketErrorText),
+                             ["malformed", "body too large", "timed out", "closed"]))
 
 // design §5
 let anyCase =
@@ -3224,12 +3316,22 @@ let rendered =
                                        renderResponse(Response(..response, status = 299), <<>>),
                                        renderRequest(request, <<>>),
                                        renderRequest(Request(..request, method = "PUT"),
-                                                     String.toUtf8("x"))],
+                                                     String.toUtf8("x")),
+                                       renderRequest(Request(..request,
+                                                             version = Version(major = 0,
+                                                                               minor = 9)),
+                                                     <<>>),
+                                       renderResponse(Response(..response,
+                                                               version = Version(major = 9,
+                                                                                 minor = 0)),
+                                                      <<>>)],
                                       String.fromUtf8),
                              [Some("HTTP/1.1 404 Not Found\r\nContent-Length: 4\r\n\r\ngone"),
                               Some("HTTP/1.1 299 \r\nContent-Length: 0\r\n\r\n"),
                               Some("GET / HTTP/1.1\r\n\r\n"),
-                              Some("PUT / HTTP/1.1\r\nContent-Length: 1\r\n\r\nx")])
+                              Some("PUT / HTTP/1.1\r\nContent-Length: 1\r\n\r\nx"),
+                              Some("GET / HTTP/0.9\r\n\r\n"),
+                              Some("HTTP/9.0 404 Not Found\r\nContent-Length: 0\r\n\r\n")])
               })
 
 // design §11: written with the code.
@@ -3272,6 +3374,66 @@ let renderFaults =
                    List.repeat(Test.Passed, List.size(faults)))
     })
 
+// design §11: a version whose major or minor is not one digit, which both
+// readers refuse, faults its writer, a request's and a response's. Written
+// with the code.
+let versionFaults =
+    Test.Case(name = "a version of a number that is not one digit faults its writer", run = fn() = {
+        let request =
+            fn(major, minor) =
+                fn() = renderRequest(Request(..asked([]), version = Version(=major, =minor)), <<>>);
+        let response =
+            fn(major, minor) =
+                fn() =
+                    renderResponse(Response(..answered([]), version = Version(=major, =minor)),
+                                   <<>>);
+        let cause =
+            fn(versionName : String) =
+                "the version \{versionName} is not a digit, a point and a digit";
+        let faults =
+            [#(request(1, 10), cause("HTTP/1.10")),
+             #(request(10, 1), cause("HTTP/10.1")),
+             #(response(12, 3), cause("HTTP/12.3")),
+             #(response(1, -1), cause("HTTP/1.-1"))];
+        Test.equal(List.map(faults, fn(#(write, cause)) = Test.faults(write, cause)),
+                   List.repeat(Test.Passed, List.size(faults)))
+    })
+
+// design §9, §11: a body that is not empty under a head whose last transfer
+// coding is `chunked`, the codings read as a body's reader reads them,
+// faults its writer, a request's and a response's; a coding with a
+// parameter is not `chunked`, and a body under another coding last, or an
+// empty one under `chunked`, is written. Written with the code.
+let chunkedBodyFaults =
+    Test.Case(name = "a body under a head whose last coding is chunked faults its writer",
+              run = fn() = {
+                  let request =
+                      fn(values, body) =
+                          renderRequest(asked(transferCoded(values)), String.toUtf8(body));
+                  let response =
+                      fn(values, body) =
+                          renderResponse(answered(transferCoded(values)), String.toUtf8(body));
+                  let cause =
+                      fn(size : Int) =
+                          "a head whose Transfer-Encoding names chunked last takes its body in "
+                              <> "chunks, and one of \{size} bytes was given";
+                  let faults =
+                      [#(fn() = request(["chunked"], "0\r\n\r\n"), cause(5)),
+                       #(fn() = request(["gzip", "CHUNKED"], "{}"), cause(2)),
+                       #(fn() = response(["gzip, Chunked"], "oops"), cause(4))];
+                  Test.equal(#(List.map(faults, fn(#(write, cause)) = Test.faults(write, cause)),
+                               List.map([response(["chunked;q=1"], "x"),
+                                         response(["chunked, gzip"], "x"),
+                                         request(["chunked"], "")],
+                                        String.fromUtf8)),
+                             #(List.repeat(Test.Passed, List.size(faults)),
+                               [Some("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked;q=1\r\n\r\nx"),
+                                Some("HTTP/1.1 200 OK\r\n"
+                                         <> "Transfer-Encoding: chunked, gzip\r\n\r\n"
+                                         <> "x"),
+                                Some("POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n")]))
+              })
+
 // design §11
 let bodyWhateverMethod =
     Test.Case(name = "a request's body is written whatever its method", run = fn() = {
@@ -3300,8 +3462,9 @@ let renderedWithout =
                                        renderResponse(Response(..response,
                                                                status = 200,
                                                                headers = chunked),
-                                                      String.toUtf8("0\r\n\r\n")),
-                                       renderRequest(request, String.toUtf8("0\r\n\r\n"))],
+                                                      <<>>)
+                                           <> chunk(<<>>),
+                                       renderRequest(request, <<>>) <> chunk(<<>>)],
                                       String.fromUtf8),
                              [Some("HTTP/1.1 204 No Content\r\n\r\n"),
                               Some("HTTP/1.1 101 Switching Protocols\r\n"
@@ -3713,14 +3876,23 @@ let closedHead =
                                     fn(socket) = readRequest(socket, <<>>, defaultLimits, 1000)),
                              Right(Left(Socket(Io.Closed)))))
 
-// design §8
-let refusedHead =
-    Test.Case(name = "a head refused on a socket is the parse's error",
-              run = fn() =
-                  Test.equal(served(["GET / HTTP/1.1\r\nX: a\r\n b\r\n\r\n"],
-                                    StaysOpen,
-                                    fn(socket) = readResponse(socket, <<>>, defaultLimits, 1000)),
-                             Right(Left(Protocol(Malformed)))))
+// design §5, §8: a head refused on a socket is the parse's error, a
+// request's head given to a response's reader, and a status line whose
+// version or status is of another form, among them. The status lines are a
+// regression test, written after the code: their version was read as the
+// host read it, and `099` as 99.
+let refusedHead = Test.Case(name = "a head refused on a socket is the parse's error", run = fn() = {
+    let texts =
+        ["GET / HTTP/1.1\r\nX: a\r\n b\r\n\r\n",
+         "HTTP/1.10 200 OK\r\n\r\n",
+         "HTTP/12.3 200 OK\r\n\r\n",
+         "HTTP/1.1 099 Low\r\n\r\n"];
+    let read =
+        fn(text) =
+            served([text], StaysOpen, fn(socket) = readResponse(socket, <<>>, defaultLimits, 1000));
+    Test.equal(List.map(texts, read),
+               List.repeat(Right(Left(Protocol(Malformed))), List.size(texts)))
+})
 
 type TrickleMsg = Stop
 
@@ -4633,7 +4805,8 @@ let writtenAfterClose =
                       Test.Failed(Io.errorText(error))
               })
 
-// design §11: written with the code.
+// design §11: written with the code, the version and the body under a
+// chunked head after it.
 let writeFaults =
     Test.Case(name = "a write the rendering refuses faults its writer and writes nothing",
               run = fn() = match connection() {
@@ -4650,7 +4823,22 @@ let writeFaults =
                                                         Request(..asked([]), method = ""),
                                                         <<>>,
                                                         1000),
-                                       "the method \"\" is no token")];
+                                       "the method \"\" is no token"),
+                           Test.faults(fn() =
+                                           writeResponse(server,
+                                                         Response(..answered([]),
+                                                                  version = Version(major = 1,
+                                                                                    minor = 10)),
+                                                         <<>>,
+                                                         1000),
+                                       "the version HTTP/1.10 is not a digit, a point and a digit"),
+                           Test.faults(fn() =
+                                           writeRequest(server,
+                                                        asked(transferCoded(["chunked"])),
+                                                        String.toUtf8("{}"),
+                                                        1000),
+                                       "a head whose Transfer-Encoding names chunked last takes "
+                                           <> "its body in chunks, and one of 2 bytes was given")];
                       // the first bytes the client reads are the next write's
                       let response = Response(..answered([]), status = 204);
                       let read =
@@ -4659,7 +4847,7 @@ let writeFaults =
                       Tcp.close(client);
                       Tcp.close(server);
                       Test.equal(#(faults, read),
-                                 #(List.repeat(Test.Passed, 2), Right(#(response, <<>>))))
+                                 #(List.repeat(Test.Passed, 4), Right(#(response, <<>>))))
                   }
                 | Left(error) ->
                       Test.Failed(Io.errorText(error))

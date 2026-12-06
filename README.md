@@ -11,13 +11,15 @@ fn exchange(socket : Address(Tcp.SocketMsg),
             request : Http.Request) : Either(String, #(Http.Response, Bytes)) = {
     let _ <-
         Either.mapLeft(Http.writeRequest(socket, request, <<>>, 5000),
-                       fn(error) = "cannot send the request: " <> socketErrorText(error));
+                       fn(error) = "cannot send the request: " <> Http.socketErrorText(error));
     let #(response, carried) <-
         Either.mapLeft(Http.readResponse(socket, <<>>, Http.defaultLimits, 5000),
-                       fn(error) = "cannot read the response's head: " <> socketErrorText(error));
+                       fn(error) =
+                           "cannot read the response's head: " <> Http.socketErrorText(error));
     let #(body, _) <-
         Either.mapLeft(Http.readResponseBody(socket, carried, response, 65536, 5000),
-                       fn(error) = "cannot read the response's body: " <> socketErrorText(error));
+                       fn(error) =
+                           "cannot read the response's body: " <> Http.socketErrorText(error));
     Right(#(response, body))
 }
 ```

@@ -26,7 +26,10 @@
 // - The request is read from the socket by `Http.readRequest`, its session's
 //   cookie by `Http.cookie` from every `Cookie` header it carries, and the
 //   response written by `Http.writeResponse`, which adds its
-//   `Content-Length` and its status's phrase (design §7, §8, §11).
+//   `Content-Length` and its status's phrase (design §7, §8, §11). A `HEAD`
+//   request gets the head a `GET` would, with no body, its `Content-Length`
+//   given among the headers, since the writer would count the empty body
+//   (RFC 9110 §9.3.2).
 // - The client writes its request by `Http.writeRequest`, reads the
 //   response's head by `Http.readResponse` and its body by
 //   `Http.readResponseBody`, finds the cookie by `Http.header`, and names
@@ -173,7 +176,7 @@ fn handle(sessions : Address(SessionMsg), socket : Address(Tcp.SocketMsg)) : Uni
             let body = String.toUtf8("Visit number \{visits}");
             let setCookie = "sid=" <> sessionIdText(id) <> "; path=/";
             let headers = Http.Header(name = "Set-Cookie", value = setCookie) :: closingHeaders();
-            let _ = Http.writeResponse(socket, response(200, headers), body, 5000);
+            let _ = respond(socket, request.method, response(200, headers), body);
             Tcp.close(socket)
         }
       | Left(Http.Protocol(_)) -> {
@@ -184,6 +187,22 @@ fn handle(sessions : Address(SessionMsg), socket : Address(Tcp.SocketMsg)) : Uni
       | Left(Http.Socket(_)) ->
             Tcp.close(socket) // no whole request arrived in time
     }
+
+// The response and its body written, or, to a `HEAD` request, the head a
+// `GET` would get, its `Content-Length` the body's size, and no body (RFC
+// 9110 §9.3.2).
+fn respond(socket : Address(Tcp.SocketMsg),
+           method : String,
+           response : Http.Response,
+           body : Bytes) : Either(Http.SocketError, Unit) =
+    if method == "HEAD" then {
+        let size = Http.Header(name = "Content-Length", value = Int.toString(Bytes.size(body)));
+        Http.writeResponse(socket,
+                           Http.Response(..response, headers = response.headers <> [size]),
+                           <<>>,
+                           5000)
+    } else
+        Http.writeResponse(socket, response, body, 5000)
 
 //
 // The client
@@ -240,13 +259,15 @@ fn exchange(socket : Address(Tcp.SocketMsg),
             request : Http.Request) : Either(String, #(Http.Response, Bytes)) = {
     let _ <-
         Either.mapLeft(Http.writeRequest(socket, request, <<>>, 5000),
-                       fn(error) = "cannot send the request: " <> socketErrorText(error));
+                       fn(error) = "cannot send the request: " <> Http.socketErrorText(error));
     let #(response, carried) <-
         Either.mapLeft(Http.readResponse(socket, <<>>, Http.defaultLimits, 5000),
-                       fn(error) = "cannot read the response's head: " <> socketErrorText(error));
+                       fn(error) =
+                           "cannot read the response's head: " <> Http.socketErrorText(error));
     let #(body, _) <-
         Either.mapLeft(Http.readResponseBody(socket, carried, response, 65536, 5000),
-                       fn(error) = "cannot read the response's body: " <> socketErrorText(error));
+                       fn(error) =
+                           "cannot read the response's body: " <> Http.socketErrorText(error));
     Right(#(response, body))
 }
 
@@ -257,12 +278,6 @@ fn visitLine(response : Http.Response, body : Bytes) : Either(String, String) = 
     let phrase = Http.reason(status);
     Right("\{status} \{phrase}: \{text}")
 }
-
-fn socketErrorText(error : Http.SocketError) : String =
-    match error {
-        Http.Protocol(error) -> Http.errorText(error)
-      | Http.Socket(error) -> Io.errorText(error)
-    }
 
 //
 // Pure code: requests and responses

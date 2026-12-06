@@ -55,3 +55,7 @@ The two that cut a head and a chunked body over five reads paced the writer by t
 ## The template's v0.13.2
 
 *2026-12-06.* The release takes `ernest-template`'s v0.13.2, which answers joagre/ernest-template#26, the release's cold reader's finding that a library's `make release` stopped on Ernest 0.13.0, whose `ern doc` writes the modules' listing as `_index.md`. A library's `make release` writes its pages into the stage with `ern doc`, from the committed sources, so a page an earlier `ern` left under `build/` is not carried. The Makefile and `docs/build.md` come whole, and the tag's message changes nothing in the copy's own files. No principle decided it: the release's first step did, and the fix was tried here on a clone before the tag.
+
+## A socket's error in words
+
+*2026-12-06.* The release's cold reader wanted a function that words a `SocketError`: both examples and both of its own programs wrote the same `match` over `errorText` and `Io.errorText`, and the README's block called the examples' without showing it. `socketErrorText` joins `errorText` in §10. Principle 5 argued against a name made of two others; principle 1 decided, since every function over a socket answers a `SocketError` and every first user words it.

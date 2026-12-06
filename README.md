@@ -41,9 +41,11 @@ make test       # in a checkout: the layout, every module's tests, test/ and the
                 # any command whose description stands without its #,
                 # and any Ernest block of the README that no module holds
 make examples   # each program of examples/ built and run, what it writes under build/examples/
-make doc        # the module pages under build/doc/, and the manual pages under build/man/
+make doc        # the module pages under build/doc/, and the manual pages under build/man/man3/
 make release    # with a release of ern and each file it carries committed: the
                 # archive, build/http-<version>.tar.gz, and its checksum beside it
+make install    # builds, then enters the library into the installation of the ern that runs, by ern install
+make uninstall  # takes the library out of that installation, by ern uninstall
 ```
 
 A package the program loads is an entry of `package.conf`, its name, version, URL and digest, as the report's §11.9 says. `make lib` runs `ern unpack`, which unpacks each package from its archive under `lib/`, `lib/<package>-<version>.tar.gz`, and says which archive to download where one is not there; it then builds each Erlang application `ERL_DEPS` names, a git submodule under `erl/`, by its own `make`. `make` builds each package before the program.

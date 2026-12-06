@@ -5,7 +5,7 @@ What each document of this repository is. [`README.md`](../README.md) says what 
 - **[`design.md`](design.md)**: how the program is arranged, the normative document of this repository, and the glossary of its names.
 - **[`plan.md`](plan.md)**: where the program stands and what comes next.
 - **[`log.md`](log.md)**: the dated rationale, never normative.
-- **[`CHANGES.md`](../CHANGES.md)**: each release's note, newest first.
+- **[`CHANGES.md`](../CHANGES.md)**: each release's note, newest first, the next release's written by each item's build in its commit.
 - **[`build.md`](build.md)**: how the Makefile, the launcher, the archive and the installation are arranged, the template's.
 - **[`release.md`](release.md)**: what a release runs to be ready.
 - **[`full_review.md`](full_review.md)**: what a review of the whole repository runs, on the user's word alone.

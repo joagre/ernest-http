@@ -35,10 +35,9 @@
 //   guess (libs/crypto, report Appendix G.9).
 // - The session store forgets its sessions every ten minutes, by an alarm
 //   it sets itself (Clock, report Appendix E.15).
-// - The acceptor waits without a limit, `Tcp.acceptForever`, so the server
-//   stops by a kill: when it runs itself, the program waits for its
-//   acceptor's end and then closes the listener, which no accept then waits
-//   on (report §6.9, Appendix E.18).
+// - The acceptor waits without a limit, `Tcp.acceptForever`, and closing
+//   the listener stops it, its accept answering `Left(Io.Closed)` (report
+//   Appendix E.18).
 //
 // With the package installed into Ernest by `ern install` of its archive,
 // run it from this directory, and visit it from a second terminal:
@@ -69,7 +68,7 @@ type SessionId = SessionId(Bytes)
 // Program
 //
 
-export fn main() : Unit receiving Down =
+export fn main() : Unit =
     match Os.arguments {
         [] ->
             finish(serve())
@@ -105,13 +104,13 @@ fn serve() : Either(String, Unit) = {
 
 // The server started on a free port of the loopback, visited three times,
 // and stopped, and the visits' lines written to the path.
-fn serveAndVisit(path : Path) : Either(String, Unit) receiving Down = {
+fn serveAndVisit(path : Path) : Either(String, Unit) = {
     let sessions = spawn(fn() = sessionStore());
     let listener <- listen(0);
     let port <- Either.mapLeft(Tcp.port(listener), fn(error) = "no port: " <> Io.errorText(error));
-    let server = Process.fromAddress(spawn(fn() = acceptor(sessions, listener)));
+    let _ = spawn(fn() = acceptor(sessions, listener));
     let visited = visits(port);
-    stop(server, listener);
+    Tcp.closeListener(listener);
     let lines <- visited;
     Either.mapLeft(Fs.write(path, String.toUtf8(String.join(lines, "\n") <> "\n"), 5000),
                    fn(error) = {
@@ -124,16 +123,6 @@ fn serveAndVisit(path : Path) : Either(String, Unit) receiving Down = {
 fn listen(port : Int) : Either(String, Address(Tcp.ListenerMsg)) =
     Either.mapLeft(Tcp.listen("127.0.0.1", port),
                    fn(error) = "cannot listen: " <> Io.errorText(error))
-
-// The acceptor killed, and once it has ended the listener closed, so that
-// no accept of its is answered or faults while the program ends.
-fn stop(server : Process, listener : Address(Tcp.ListenerMsg)) : Unit receiving Down = {
-    monitor(server, fn(down) = down);
-    kill(server);
-    receive {
-        Down(reason = _) -> Tcp.closeListener(listener)
-    }
-}
 
 //
 // Processes
@@ -156,7 +145,8 @@ fn store(counts : Map(SessionId, Int)) : Unit receiving SessionMsg =
             sessionStore()
     }
 
-// The acceptor: one handler process per connection.
+// The acceptor: one handler process per connection, until the listener
+// closes.
 fn acceptor(sessions : Address(SessionMsg), listener : Address(Tcp.ListenerMsg)) : Unit =
     match Tcp.acceptForever(listener) {
         Right(socket) -> {
@@ -165,6 +155,8 @@ fn acceptor(sessions : Address(SessionMsg), listener : Address(Tcp.ListenerMsg))
             Tcp.give(socket, Process.fromAddress(handler));
             acceptor(sessions, listener)
         }
+      | Left(Io.Closed) ->
+            Unit
       | Left(error) ->
             Io.log("cannot accept: " <> Io.errorText(error))
     }

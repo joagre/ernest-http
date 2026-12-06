@@ -1347,12 +1347,13 @@ export fn cookie(headers : List(Header), name : String) : Optional(String) =
 /// are read. Each visible ASCII character RFC 3986 writes in neither but
 /// `#` is encoded, `"`, `<`, `>`, `[`, `\`, `]`, `^`, `` ` ``, `{`, `|` and
 /// `}`, some of which a browser sends raw, and so is a `%` before no two
-/// hexadecimal digits, as `%25`. `Uri.decode` gives each back, and the
-/// request keeps its target as written. `Uri.decode` of a segment of the
-/// path it answers is never `None`, each `%` there beginning an encoding.
-/// A scheme and an authority are read as written, an IP literal's brackets
-/// among them. RFC 9112, section 3.2 has a server answer such a target with
-/// a 400 or a redirect, and `target` reads it instead.
+/// hexadecimal digits, as `%25`. `Uri.percentDecode` gives each back, and
+/// the request keeps its target as written. `Uri.percentDecode` of a
+/// segment of the path it answers is never `None`, each `%` there
+/// beginning an encoding. A scheme and an authority are read as written,
+/// an IP literal's brackets among them. RFC 9112, section 3.2 has a
+/// server answer such a target with a 400 or a redirect, and `target`
+/// reads it instead.
 ///
 /// Whether the scheme, the authority and the `Host` header fit the server is
 /// the server's to decide, and `Uri.parseAuthority` reads a `Host` header's
@@ -1521,11 +1522,11 @@ fn encoding(char : Char) : Optional(#(Char, Char)) =
 /// it, and a path that does not begin with `/` is `None`, a `CONNECT`
 /// request's and an `OPTIONS` request's `*` among them. The path is parted
 /// at `/` while still encoded, its empty segments dropped, and each segment
-/// is decoded as `Uri.decode` decodes it: one whose octets hold a separator
-/// or U+0000, or are not UTF-8, is `None`, so that `%2F` parts nothing. The
-/// segments are placed under `root` by `Path.under`, which refuses a
-/// segment `.` or `..`, `%2E%2E` among them; a path of no segment, `/`, is
-/// `root` itself.
+/// is decoded as `Uri.percentDecode` decodes it: one whose octets hold a
+/// separator or U+0000, or are not UTF-8, is `None`, so that `%2F` parts
+/// nothing. The segments are placed under `root` by `Path.under`, which
+/// refuses a segment `.` or `..`, `%2E%2E` among them; a path of no
+/// segment, `/`, is `root` itself.
 ///
 /// It reads the text alone: a link under `root` may still lead out of it,
 /// which the file system decides (report Appendix E.14). It answers a name
@@ -1584,7 +1585,7 @@ fn decodedSegments(encoded : List(String), acc : List(String)) : Optional(List(S
         [] ->
             Some(List.reverse(acc))
       | segment :: rest -> {
-            let octets <- Uri.decode(segment);
+            let octets <- Uri.percentDecode(segment);
             // by its octets, as a path reads a separator by its code point
             if Bytes.contains(octets, <<'/':utf8>>) || Bytes.contains(octets, <<0>>) then
                 None
@@ -2416,7 +2417,8 @@ let browserTargets =
             fn(text) =
                 Optional.map(pathAndQueryOf(text),
                              fn(#(path, query)) =
-                                 #(Uri.decode(path), Optional.andThen(query, Uri.decode)));
+                                 #(Uri.percentDecode(path),
+                                   Optional.andThen(query, Uri.percentDecode)));
         Test.equal(#(List.map(texts, pathAndQueryOf), List.map(texts, decodedParts)),
                    #([Some(#("/", Some("a%5B%5D=1"))),
                       Some(#("/", Some("q=%7Bx%7D"))),
@@ -2476,7 +2478,7 @@ let segmentsDecode = Test.Case(name = "each segment of a target's path decodes",
     let segments =
         fn(text) =
             Optional.map(pathAndQueryOf(text),
-                         fn(#(path, _)) = List.map(String.split(path, "/"), Uri.decode));
+                         fn(#(path, _)) = List.map(String.split(path, "/"), Uri.percentDecode));
     Test.equal(List.map(["/100%/%zz", "/%4/%%41/a%", "/%2/%%/caf%C3%A9"], segments),
                [Some([Some(<<>>), Some(String.toUtf8("100%")), Some(String.toUtf8("%zz"))]),
                 Some([Some(<<>>),
@@ -4002,8 +4004,8 @@ let codingsListed =
 // the carried bytes of one chunk, `a`, and `rest` after it, with no time to
 // read the socket.
 fn framedBodies(socket : Address(Tcp.SocketMsg),
-                headers : List(Header)) : #(Either(SocketError, #(Bytes, Bytes)),
-                                            Either(SocketError, #(Bytes, Bytes))) = {
+                headers : List(Header))
+    : #(Either(SocketError, #(Bytes, Bytes)), Either(SocketError, #(Bytes, Bytes))) = {
     let carried = String.toUtf8("1\r\na\r\n0\r\n\r\nrest");
     #(readRequestBody(socket, carried, asked(headers), 100, 0),
       readResponseBody(socket, carried, answered(headers), 100, 0))

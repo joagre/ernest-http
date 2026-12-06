@@ -26,14 +26,14 @@
 // - The request is read from the socket by `Http.readRequest`, its session's
 //   cookie by `Http.cookie` from every `Cookie` header it carries, and the
 //   response written by `Http.writeResponse`, which adds its
-//   `Content-Length` and its status's phrase (design §7, §8, §11). A `HEAD`
-//   request gets the head a `GET` would, with no body, its `Content-Length`
-//   given among the headers, since the writer would count the empty body
-//   (RFC 9110 §9.3.2).
+//   `Content-Length` and its status's phrase (`docs/design.md`, §7, §8,
+//   §11). A `HEAD` request gets the head a `GET` would, with no body, its
+//   `Content-Length` given among the headers, since the writer would count
+//   the empty body (RFC 9110 §9.3.2).
 // - The client writes its request by `Http.writeRequest`, reads the
 //   response's head by `Http.readResponse` and its body by
 //   `Http.readResponseBody`, finds the cookie by `Http.header`, and names
-//   the status by `Http.reason` (design §5, §8, §9, §11).
+//   the status by `Http.reason` (`docs/design.md`, §5, §8, §9, §11).
 // - A session id is sixteen bytes drawn at random, which a client cannot
 //   guess (libs/crypto, report Appendix G.9).
 // - The session store forgets its sessions every ten minutes, by an alarm
@@ -42,7 +42,8 @@
 //   the listener stops it, its accept answering `Left(Io.Closed)` (report
 //   Appendix E.18).
 //
-// With the package installed into Ernest by `ern install` of its archive,
+// With the package installed into Ernest, by `ern install` of its archive
+// or by `make install` in a checkout,
 // run it from this directory, and visit it from a second terminal:
 //
 //     ern build web_server.ern

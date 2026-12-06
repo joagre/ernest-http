@@ -992,8 +992,8 @@ fn readBody(read : (Int) -> Either(Io.Error, Bytes),
                 firstBytes(reading, carried, size)
       | Right(ToClose) ->
             toClose(reading, carried)
-      | Left(error) ->
-            Left(Protocol(error))
+      | Left(_) ->
+            Left(Protocol(Malformed))
     }
 }
 
@@ -1014,38 +1014,64 @@ type Framing = Chunked | Length(Int) | ToClose
 // end in a line, a `Content-Length` beside it, or `chunked` named twice,
 // frames none that can be read. Every `Content-Length` names one decimal
 // number, the same. Where neither field frames the body, a request has none,
-// and a response's runs to the close.
-fn framing(fields : List(Header), sender : Sender) : Either(Error, Framing) =
+// and a response's runs to the close. A framing that cannot be read is its
+// cause in words, which a body's reader answers as `Malformed` and a writer
+// faults with (design §11).
+fn framing(fields : List(Header), sender : Sender) : Either(String, Framing) =
     match #(headers(fields, "Transfer-Encoding"), headers(fields, "Content-Length")) {
         #([], lengths) ->
-            match #(List.unique(List.map(lengths, decimal)), sender) {
-                #([], Client) -> Right(Length(0))
-              | #([], Server) -> Right(ToClose)
-              | #([Some(size)], _) -> Right(Length(size))
-              | _ -> Left(Malformed)
-            }
+            lengthFraming(lengths, sender)
       | #(values, []) -> {
-            let parts = List.map(values, partedValue);
-            let codings = List.flatMap(parts, fn(part) = part.elements);
-            if List.any(parts, fn(part) = part.quoteUnended) then
-                Left(Malformed)
-            else
-                coded(List.map(codings, String.toAsciiLower), sender)
+            let parts = List.map(values, fn(value) = #(value, partedValue(value)));
+            match List.find(parts, fn(#(_, part)) = part.quoteUnended) {
+                Some(#(value, _)) -> {
+                    let shownValue = Io.show(value);
+                    Left("the value of the header Transfer-Encoding, \{shownValue}, holds a "
+                             <> "quoted string that does not end")
+                }
+              | None ->
+                    coded(List.flatMap(parts,
+                                       fn(#(_, part)) =
+                                           List.map(part.elements, String.toAsciiLower)),
+                          sender)
+            }
         }
       | _ ->
-            Left(Malformed)
+            Left("the head carries both Transfer-Encoding and Content-Length")
+    }
+
+// RFC 9112, section 6.3: the framing of the `Content-Length` values, a
+// head's that carries no `Transfer-Encoding`.
+fn lengthFraming(lengths : List(String), sender : Sender) : Either(String, Framing) =
+    match List.find(lengths, fn(length) = decimal(length) == None) {
+        Some(length) -> {
+            let shownLength = Io.show(length);
+            Left("the Content-Length \{shownLength} is no decimal number")
+        }
+      | None ->
+            match #(List.unique(List.filterMap(lengths, decimal)), sender) {
+                #([], Client) ->
+                    Right(Length(0))
+              | #([], Server) ->
+                    Right(ToClose)
+              | #([size], _) ->
+                    Right(Length(size))
+              | #(first :: second :: _, _) ->
+                    Left("the head's Content-Length headers name different numbers, \{first} "
+                             <> "and \{second}")
+            }
     }
 
 // RFC 9112, sections 6.1 and 6.3: the framing of the transfer codings, in
 // lower case. `chunked` last is the chunked coding, named once; another
 // coding last leaves a request's body unframed, which is refused, and a
 // response's running to the close.
-fn coded(codings : List(String), sender : Sender) : Either(Error, Framing) =
+fn coded(codings : List(String), sender : Sender) : Either(String, Framing) =
     if List.size(List.filter(codings, fn(coding) = coding == "chunked")) > 1 then
-        Left(Malformed)
+        Left("the head's Transfer-Encoding names chunked more than once")
     else match #(List.last(codings) == Some("chunked"), sender) {
         #(true, _) -> Right(Chunked)
-      | #(false, Client) -> Left(Malformed)
+      | #(false, Client) -> Left("the request's Transfer-Encoding does not name chunked last")
       | #(false, Server) -> Right(ToClose)
     }
 
@@ -1643,11 +1669,18 @@ fn decodedSegments(encoded : List(String), acc : List(String)) : Optional(List(S
 /// value holding a carriage return, a line feed or U+0000, a version whose
 /// major or minor is not one digit, 0 to 9 (RFC 9112, section 2.3), a
 /// status that is not three digits, from 100 to 999 (RFC 9112, section 4),
-/// and a body that is not empty given with a status of 1xx, 204 or 304, or
-/// under a head whose `Transfer-Encoding` names `chunked` last, its codings
-/// read as `readResponseBody` reads them, are each a program's own error,
-/// and fault the caller, the cause naming the header, the version, the
-/// status or `Transfer-Encoding`.
+/// headers whose framing `readResponseBody` refuses as
+/// `Protocol(Malformed)`, and a body that is not empty given with a status
+/// of 1xx, 204 or 304, or under a head whose `Transfer-Encoding` names
+/// `chunked` last, its codings read as `readResponseBody` reads them, are
+/// each a program's own error, and fault the caller, the cause naming the
+/// header, the version, the status, `Content-Length` or
+/// `Transfer-Encoding`. The framing refused is a `Content-Length` that is
+/// no decimal number or two that name different numbers, and a
+/// `Transfer-Encoding` beside a `Content-Length`, naming `chunked` twice or
+/// holding a quoted string that does not end; the headers of a response of
+/// status 1xx, 204 or 304, which has no body whatever its headers, are not
+/// read for it.
 ///
 /// ### Examples
 ///
@@ -1664,8 +1697,8 @@ export fn renderResponse(response : Response, body : Bytes) : Bytes = {
     let Response(=version, =status, =headers) = response;
     checkVersion(version);
     checkStatus(status);
-    checkBodiless(status, body);
-    checkChunked(headers, body);
+    List.forEach(headers, checkHeader);
+    if isBodiless(status) then checkBodiless(status, body) else checkFraming(headers, Server, body);
     let versionName = versionText(version);
     let phrase = reason(status);
     let statusLine = "\{versionName} \{status} \{phrase}";
@@ -1688,13 +1721,17 @@ fn isBodiless(status : Int) : Bool =
 ///
 /// ### Errors
 ///
-/// A header, a version, and a body that is not empty under a head whose
-/// `Transfer-Encoding` names `chunked` last fault the caller as
-/// `renderResponse` says, and so do a method and a target `parseRequest`
-/// would refuse, its cause naming the word: a method that is no token, an
-/// empty one among them, and a target that is empty or holds a character
-/// outside U+0021 to U+007E, the visible ASCII characters, `/café` among
-/// them, whose `é` a client writes `%C3%A9`.
+/// A header, a version, headers whose framing `readRequestBody` refuses,
+/// and a body that is not empty under a head whose `Transfer-Encoding`
+/// names `chunked` last fault the caller as `renderResponse` says, and so
+/// do a method and a target `parseRequest` would refuse, its cause naming
+/// the word: a method that is no token, an empty one among them, and a
+/// target that is empty or holds a character outside U+0021 to U+007E, the
+/// visible ASCII characters, `/café` among them, whose `é` a client writes
+/// `%C3%A9`. A request's framing is refused besides where its
+/// `Transfer-Encoding` does not name `chunked` last, which leaves its body
+/// no end, and it is read from the headers given, before a `Content-Length`
+/// is added.
 ///
 /// ### Examples
 ///
@@ -1714,7 +1751,8 @@ export fn renderRequest(request : Request, body : Bytes) : Bytes = {
     checkMethod(method);
     checkTarget(target);
     checkVersion(version);
-    checkChunked(headers, body);
+    List.forEach(headers, checkHeader);
+    checkFraming(headers, Client, body);
     let versionName = versionText(version);
     let requestLine = "\{method} \{target} \{versionName}";
     written(requestLine, if Bytes.isEmpty(body) then headers else withLength(headers, body), body)
@@ -1737,7 +1775,6 @@ fn withLength(headers : List(Header), body : Bytes) : List(Header) =
 // RFC 9112, section 2.1: the first line and the headers, each ending in a
 // carriage return and a line feed, an empty line, and the body.
 fn written(first : String, headers : List(Header), body : Bytes) : Bytes = {
-    List.forEach(headers, checkHeader);
     let lines = List.map(headers, fn(header) = "\{header.name}: \{header.value}");
     String.toUtf8(String.join(first :: lines <> ["", ""], "\r\n")) <> body
 }
@@ -1763,31 +1800,31 @@ fn checkStatus(status : Int) : Unit =
     if status < 100 || status > 999 then fault("the status \{status} is not three digits") else Unit
 
 // design §11: faults the writer, as a program's own error, where a body is
-// given with a status that has none, 1xx, 204 or 304.
+// given with the status, one that has none, 1xx, 204 or 304.
 fn checkBodiless(status : Int, body : Bytes) : Unit =
-    if isBodiless(status) && !Bytes.isEmpty(body) then {
+    if Bytes.isEmpty(body) then
+        Unit
+    else {
         let size = Bytes.size(body);
         fault("a response of status \{status} has no body, and one of \{size} bytes was given")
-    } else
-        Unit
+    }
 
-// design §11: faults the writer, as a program's own error, where a body is
-// given under a head whose last transfer coding is chunked, whose body is
-// the chunks written after the head.
-fn checkChunked(headers : List(Header), body : Bytes) : Unit =
-    if isChunked(headers) && !Bytes.isEmpty(body) then {
-        let size = Bytes.size(body);
-        fault("a head whose Transfer-Encoding names chunked last takes its body in chunks, and one "
-                  <> "of \{size} bytes was given")
-    } else
-        Unit
-
-// design §9: whether the headers' last transfer coding is chunked, the
-// codings the elements of their `Transfer-Encoding` values, compared in any
-// case of the letters `A` to `Z`, as a body's reader reads them.
-fn isChunked(headers : List(Header)) : Bool =
-    Optional.map(List.last(elements(headers, "Transfer-Encoding")), String.toAsciiLower)
-        == Some("chunked")
+// design §9, §11: faults the writer, as a program's own error, where a
+// body's reader would refuse the headers' framing, read as the sender's
+// head, and where a body is given under headers that frame it as chunked,
+// whose body is the chunks written after the head.
+fn checkFraming(headers : List(Header), sender : Sender, body : Bytes) : Unit =
+    match framing(headers, sender) {
+        Left(cause) ->
+            fault(cause)
+      | Right(Chunked) when !Bytes.isEmpty(body) -> {
+            let size = Bytes.size(body);
+            fault("a head whose Transfer-Encoding names chunked last takes its body in chunks, and "
+                      <> "one of \{size} bytes was given")
+        }
+      | Right(_) ->
+            Unit
+    }
 
 // design §11: faults the writer, as a program's own error, where the
 // method would not read back, as `parseRequest` reads it: one that is no
@@ -1880,7 +1917,8 @@ export fn chunk(bytes : Bytes) : Bytes =
 /// ### Errors
 ///
 /// Faults where `renderRequest` faults for another reason, at a header's
-/// name, the method, the target, the version, or a body under a head whose
+/// name, the method, the target, the version, headers whose framing
+/// `readRequestBody` refuses, or a body under a head whose
 /// `Transfer-Encoding` names `chunked` last, with its cause, and nothing is
 /// written.
 ///
@@ -1919,9 +1957,10 @@ export fn writeRequest(socket : Address(Tcp.SocketMsg),
 /// ### Errors
 ///
 /// Faults where `renderResponse` faults for another reason, at a header's
-/// name, the version, the status, or a body given with a status of 1xx, 204
-/// or 304 or under a head whose `Transfer-Encoding` names `chunked` last,
-/// with its cause, and nothing is written.
+/// name, the version, the status, headers whose framing `readResponseBody`
+/// refuses, or a body given with a status of 1xx, 204 or 304 or under a
+/// head whose `Transfer-Encoding` names `chunked` last, with its cause, and
+/// nothing is written.
 ///
 /// ### Examples
 ///
@@ -3434,6 +3473,52 @@ let chunkedBodyFaults =
                                 Some("POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n")]))
               })
 
+// design §9, §11: headers whose framing a body's reader refuses as
+// `Protocol(Malformed)` fault their writer, a request's and, where a
+// response's reader refuses them too, a response's, each with its cause; a
+// request whose last coding is not `chunked` faults, and a response's body
+// under such a coding, which runs to the close, is written. The headers of
+// a 204 and a 304, which have no body whatever their headers, are written
+// as given. Written with the code.
+let framingFaults =
+    Test.Case(name = "headers whose framing a body's reader refuses fault their writer",
+              run = fn() = {
+                  let request = fn(headers) = fn() = renderRequest(asked(headers), <<>>);
+                  let response = fn(headers) = fn() = renderResponse(answered(headers), <<>>);
+                  let both = transferCoded(["chunked"]) <> sized("5");
+                  let refused =
+                      [#(sized("abc"), "the Content-Length \"abc\" is no decimal number"),
+                       #(sized("1") <> sized("01") <> sized("2"),
+                         "the head's Content-Length headers name different numbers, 1 and 2"),
+                       #(both, "the head carries both Transfer-Encoding and Content-Length"),
+                       #(transferCoded(["chunked", "gzip, Chunked"]),
+                         "the head's Transfer-Encoding names chunked more than once"),
+                       #(transferCoded(["gzip", "\"chunked"]),
+                         "the value of the header Transfer-Encoding, \"\\\"chunked\", holds a "
+                             <> "quoted string that does not end")];
+                  let faults =
+                      List.flatMap(refused,
+                                   fn(#(headers, cause)) =
+                                       [#(request(headers), cause), #(response(headers), cause)])
+                          <> [#(request(transferCoded(["gzip"])),
+                                "the request's Transfer-Encoding does not name chunked last")];
+                  let bodiless =
+                      fn(status) = renderResponse(Response(..answered(both), =status), <<>>);
+                  Test.equal(#(List.map(faults, fn(#(write, cause)) = Test.faults(write, cause)),
+                               List.map([bodiless(204),
+                                         bodiless(304),
+                                         renderResponse(answered(transferCoded(["gzip"])),
+                                                        String.toUtf8("x"))],
+                                        String.fromUtf8)),
+                             #(List.repeat(Test.Passed, List.size(faults)),
+                               [Some("HTTP/1.1 204 No Content\r\nTransfer-Encoding: chunked\r\n"
+                                         <> "Content-Length: 5\r\n\r\n"),
+                                Some("HTTP/1.1 304 Not Modified\r\n"
+                                         <> "Transfer-Encoding: chunked\r\nContent-Length: 5\r\n"
+                                         <> "\r\n"),
+                                Some("HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip\r\n\r\nx")]))
+              })
+
 // design §11
 let bodyWhateverMethod =
     Test.Case(name = "a request's body is written whatever its method", run = fn() = {
@@ -4805,8 +4890,8 @@ let writtenAfterClose =
                       Test.Failed(Io.errorText(error))
               })
 
-// design §11: written with the code, the version and the body under a
-// chunked head after it.
+// design §9, §11: written with the code, the version, the body under a
+// chunked head and the framing after it.
 let writeFaults =
     Test.Case(name = "a write the rendering refuses faults its writer and writes nothing",
               run = fn() = match connection() {
@@ -4838,7 +4923,14 @@ let writeFaults =
                                                         String.toUtf8("{}"),
                                                         1000),
                                        "a head whose Transfer-Encoding names chunked last takes "
-                                           <> "its body in chunks, and one of 2 bytes was given")];
+                                           <> "its body in chunks, and one of 2 bytes was given"),
+                           Test.faults(fn() =
+                                           writeResponse(server,
+                                                         answered(sized("1") <> sized("2")),
+                                                         <<>>,
+                                                         1000),
+                                       "the head's Content-Length headers name different "
+                                           <> "numbers, 1 and 2")];
                       // the first bytes the client reads are the next write's
                       let response = Response(..answered([]), status = 204);
                       let read =
@@ -4847,15 +4939,16 @@ let writeFaults =
                       Tcp.close(client);
                       Tcp.close(server);
                       Test.equal(#(faults, read),
-                                 #(List.repeat(Test.Passed, 4), Right(#(response, <<>>))))
+                                 #(List.repeat(Test.Passed, 5), Right(#(response, <<>>))))
                   }
                 | Left(error) ->
                       Test.Failed(Io.errorText(error))
               })
 
-// design §11: a header's value that holds a carriage return, a line feed
+// design §9, §11: a header's value that holds a carriage return, a line feed
 // or U+0000, text another party may have sent, is a writer's
-// `Protocol(Malformed)`, and nothing is written. Written with the code.
+// `Protocol(Malformed)`, read before the framing, and nothing is written.
+// Written with the code.
 let writtenMalformed =
     Test.Case(name = "a write of a header value that would break the head is Malformed",
               run = fn() = match connection() {
@@ -4865,7 +4958,12 @@ let writtenMalformed =
                           [writeRequest(server, asked(header("a\r\nSet-Cookie: evil")), <<>>, 1000),
                            writeRequest(server, asked(header("a\u{0}b")), <<>>, 1000),
                            writeResponse(server, answered(header("a\rb")), <<>>, 1000),
-                           writeResponse(server, answered(header("a\nb")), <<>>, 1000)];
+                           writeResponse(server, answered(header("a\nb")), <<>>, 1000),
+                           // read before the framing, which it would leave a request's refused
+                           writeRequest(server,
+                                        asked(transferCoded(["gzip\r\nX: chunked"])),
+                                        <<>>,
+                                        1000)];
                       // the first bytes the client reads are the next write's
                       let response = Response(..answered([]), status = 204);
                       let read =
@@ -4874,7 +4972,7 @@ let writtenMalformed =
                       Tcp.close(client);
                       Tcp.close(server);
                       Test.equal(#(written, read),
-                                 #(List.repeat(Left(Protocol(Malformed)), 4),
+                                 #(List.repeat(Left(Protocol(Malformed)), 5),
                                    Right(#(response, <<>>))))
                   }
                 | Left(error) ->

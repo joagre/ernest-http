@@ -2,7 +2,7 @@
 
 *The Importance of Being Ernest, a Trivial Comedy for Serious People*
 
-Http is a library for [Ernest](https://ernest-lang.org) of HTTP/1.1's messages as RFC 9112 writes them, for a server or a client over `Tcp`: a request's or a response's head read from bytes or from a socket, the body after it, and a head and a body written, with a request's target, its cookies, and RFC 9110's dates and status phrases. It is the package `http`, whose one module is `Http`.
+Http is a library for [Ernest](https://ernest-lang.org) of HTTP/1.1's messages as RFC 9112 writes them, for a server or a client over `Tcp`: a request's or a response's head read from bytes or from a socket, the body after it, and a head and a body written, with a request's target, its cookies, and RFC 9110's dates and status phrases. It is the package `http`, whose one module is `Http`, and whose heads are read by an Erlang module of its own, `http_head`, which the package's archive carries compiled.
 
 A client's exchange, from [`examples/web_server.ern`](examples/web_server.ern): the request written, then the response's head and its body read, the body from the bytes the head's read took past the head.
 
@@ -28,11 +28,24 @@ Begin with the module's page, which `make doc` writes under `build/doc/`, and th
 
 ## Installing
 
-Each release's archive, `http-<version>.tar.gz`, stands with its checksum on the repository's [releases page](https://github.com/joagre/ernest-http/releases). `sha256sum -c http-<version>.tar.gz.sha256` checks it, and `ern install http-<version>.tar.gz` enters the package into the installation of Ernest, so that a program built where there is no `package.conf` finds `Http`, as the programs of `examples/` do; `ern uninstall http` takes it out. A program with a `package.conf` names the package there instead, by its name, version, URL and digest, and `ern unpack` puts it under `lib/` (report §11.9).
+Each release's archive, `http-<version>.tar.gz`, stands with its checksum on the repository's [releases page](https://github.com/joagre/ernest-http/releases). `sha256sum -c http-<version>.tar.gz.sha256` checks it, and `ern install http-<version>.tar.gz` enters the package into the installation of Ernest, so that a program built where there is no `package.conf` finds `Http`, as the programs of `examples/` do; `ern uninstall http` takes it out. A program with a `package.conf` names the package there instead, by its name, version, URL and digest, the digest the one the archive's `.sha256` holds, and `ern unpack` puts it under `lib/` (report §11.9):
+
+```json
+{
+  "name": "http",
+  "version": "<version>",
+  "url": "https://github.com/joagre/ernest-http/releases/download/v<version>/http-<version>.tar.gz",
+  "sha256": "<64 hexadecimal digits>"
+}
+```
+
+The archive carries the module's pages: `docs/modules/http.md`, in CommonMark, and its manual page, which `man -M docs/man Ernest.Http` reads from the archive's directory. `ern install` does not put the page where `man` looks.
 
 ## Building
 
 It needs [Ernest](https://ernest-lang.org) on your `PATH`, of the release `package.conf` names or a later one, and, in a checkout, git; `make release` needs `sha256sum` too. Before Ernest's 1.0 a later release may refuse the program, and the program is then brought to that release. Where an earlier release is found, `ern build` names both; an `ern` before 0.11.0 stops `make` sooner, at `ern unpack`, with `ern: no job unpack`. `ERN=path/to/ern make` names another `ern`: its directory stands first on `PATH` for everything the build starts, so whatever names `ern` by its name, a test or an example's shell, runs that one too. A file not called `ern` is not reached this way.
+
+Where `make install` writes where only root may, `/usr/local` among them, `make` runs first as yourself and `sudo env PATH="$PATH" make install` after it, with the `ERN=` you built with where you named one, since root's `PATH` may hold another `ern` or `erl`, or none: the install then compiles nothing again, and the checkout's files stay yours.
 
 ```
 make            # builds: lib/ filled, each package and then the program compiled
@@ -50,9 +63,13 @@ make install    # builds, then enters the library into the installation of the e
 make uninstall  # takes the library out of that installation, by ern uninstall
 ```
 
-A package the program loads is an entry of `package.conf`, its name, version, URL and digest, as the report's §11.9 says. `make lib` runs `ern unpack`, which unpacks each package from its archive under `lib/`, `lib/<package>-<version>.tar.gz`, and says which archive to download where one is not there; it then builds each Erlang application `ERL_DEPS` names, a git submodule under `erl/`, by its own `make`. `make` builds each package before the program.
+A package the program loads is an entry of `package.conf`, its name, version, URL and digest, as the report's §11.9 says. `make lib` runs `ern unpack`, which unpacks each package from its archive under `lib/`, `lib/<package>-<version>.tar.gz`, and says which archive to download where one is not there; it then builds the package's own Erlang, `erl/http/`, by its own `make`, which compiles `http_head` with `erlc`. `make` builds each package before the program.
 
-Everything the program loads beyond the standard library and Ernest's own libraries is a package under `lib/` or an Erlang application under `erl/`, whose `ebin` `--libs-dir erl` puts on the load path of the tests and of the launcher, where there is one. A repository with an `erl/` is cloned with `--recursive`. A program of `examples/` is run with one argument, `build/examples/<program>` followed by the Makefile's `EXAMPLE_SUFFIX`, the path it writes. `make doc` writes the module pages, CommonMark, under `build/doc/`, and the manual pages, roff, under `build/man/`; a library's archive carries the module pages under `docs/modules/` and the manual pages under `docs/man/man3/`, which `man -M` reads. `make format` lays the modules out. `make clean` removes what the build wrote and each package `ern unpack` wrote beside its archive, and leaves the archives, a link under `lib/` and what each Erlang application built.
+Everything the program loads beyond the standard library and Ernest's own libraries is a package under `lib/` or the package's own Erlang under `erl/http/`, whose `ebin` `--libs-dir erl` puts on the load path of the tests and the examples.
+
+A program of `examples/` is run with one argument, `build/examples/<program>` followed by the Makefile's `EXAMPLE_SUFFIX`, the path it writes. By hand in a checkout, it runs as `make examples` runs it, `ern run --load-path build --libs-dir erl examples/build/<program>.erc` and its arguments, or, once `make install` has entered the package into the installation, from `examples/` as its opening comment says.
+
+`make doc` writes the module pages, CommonMark, under `build/doc/`, and the manual pages, roff, under `build/man/man3/`; a library's archive carries the module pages under `docs/modules/` and the manual pages under `docs/man/man3/`, which `man -M` reads. `make format` lays the modules out. `make clean` removes what the build wrote and each package `ern unpack` wrote beside its archive, and leaves the archives, a link under `lib/` and what each Erlang application built.
 
 ## The documents
 

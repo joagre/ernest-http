@@ -40,11 +40,11 @@
 // - The request is written by `Http.writeRequest`, the response's head is
 //   read by `Http.readResponse`, and its body by `Http.readResponseBody`
 //   from the bytes the head's read took past the head, the chunked coding
-//   decoded (design §8, §9, §11).
+//   decoded (`docs/design.md`, §8, §9, §11).
 // - The server writes a head that names `Transfer-Encoding: chunked` by
 //   `Http.writeResponse` with an empty body, then each chunk by
 //   `Http.writeChunk`, and the last chunk by `Http.writeChunk` of no bytes
-//   (design §11).
+//   (`docs/design.md`, §11).
 // - `Json.parse` reads the body's text into a `Json.Value`, which `shape`
 //   takes apart by its constructors (libs/json, report Appendix G.6).
 // - Each step that can fail answers an `Either` of a line to write, and
@@ -55,7 +55,8 @@
 //   socket it opens, so the socket closes as the process ends, at a `Left`
 //   that gives up as on success (report Appendix E.18, E.21).
 //
-// With the package installed into Ernest by `ern install` of its archive,
+// With the package installed into Ernest, by `ern install` of its archive
+// or by `make install` in a checkout,
 // run it from this directory, with the machine's certificates:
 //
 //     ern build fetch.ern

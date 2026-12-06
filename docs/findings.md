@@ -4,15 +4,12 @@ The release 0.1.0's review, read at `ea74046` by K, the cold reader, as `docs/re
 
 ## Clarity
 
-- **K6.** No way is given to run an example by hand in a checkout: the headers say only "with the package installed".
 - **K7.** How a server answers `HEAD` is said nowhere on the module's page.
 - **K8.** `parseRequest`'s page leaves out what else is `Malformed`: a header's name or a method that is no token, a target outside visible ASCII.
 - **K9.** `parseResponse`'s page says a response is read as a request is, but no empty line before the status line is skipped.
 - **K10.** The chunk size line's wording, "hexadecimal digits, spaces and tabs", reads as if white space may come first.
 - **K11.** That a body's `limit` counts the chunked coding's framing is not in the first sentence.
-- **K13.** The README's *Installing* shows no `package.conf` entry to copy, and no place where an installed package's pages stand.
-- **K14.** The README's sentences on submodules under `erl/` and `--recursive` do not fit: `erl/http` is the package's own Erlang, tracked, which the README never names.
-- **K15.** Smaller points: a `POST` with an empty body is written with no `Content-Length: 0`, which no page tells the caller to give; the examples cite the design's sections without naming `docs/design.md`.
+- **K15.** A `POST` with an empty body is written with no `Content-Length: 0`, which no page tells the caller to give.
 
 ## K's list
 

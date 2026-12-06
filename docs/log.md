@@ -59,3 +59,11 @@ The two that cut a head and a chunked body over five reads paced the writer by t
 ## A socket's error in words
 
 *2026-12-06.* The release's cold reader wanted a function that words a `SocketError`: both examples and both of its own programs wrote the same `match` over `errorText` and `Io.errorText`, and the README's block called the examples' without showing it. `socketErrorText` joins `errorText` in §10. Principle 5 argued against a name made of two others; principle 1 decided, since every function over a socket answers a `SocketError` and every first user words it.
+
+## A head's framing written as it is read
+
+*2026-12-06.* The writers wrote headers whose framing a body's reader refuses: a `Transfer-Encoding` beside a `Content-Length`, `chunked` named twice, a quoted string that does not end, two `Content-Length`s that differ or one that is no decimal number, and a request whose last transfer coding is not `chunked`. Now such headers fault the writer, and a body under headers that frame it as chunked does, the writers reading the framing as the reader does. The other way left framing written as given, a head that no reader takes. Principle 2 decided, as in *A version and a status read and written alike*: what the readers refuse, the writers fault on.
+
+## The template's v0.13.3
+
+*2026-12-06.* The release takes `ernest-template`'s v0.13.3, which answers joagre/ernest-template#27: where Ernest's installation needs root, `sudo make install` built the library as root in the checkout. The README's *Building* gains the template's paragraph word for word, `make` first as yourself and then `sudo env PATH="$PATH" make install`, and the Makefile comes whole. Here a `make install` after a `make` wrote no file in the checkout, its stage made and removed, which the template's sentence rests on. No principle decided it: the release's first step did.

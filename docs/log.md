@@ -83,3 +83,7 @@ The two that cut a head and a chunked body over five reads paced the writer by t
 ## The module's `since`
 
 *2026-12-06.* The first release writes `since 0.1.0` at the end of the module's doc block alone, and each exported declaration takes the module's, as report Appendix E.0 has a declaration's `since` be its module's unless one of its own, a later one, ends its doc block. That reverses *The package's own words*, which had the first release write it on each exported declaration. A declaration that appears in a later release ends its doc block with that release's. The other way wrote the same line on some forty declarations. Principle 2 decided: when the module appeared is said once.
+
+## A termination lost while `ern run` starts
+
+*2026-12-06.* The release's archive, `ern install`ed into a scratch installation of Ernest 0.13.0, ran both examples in both their ways. A `kill -TERM` sent to `examples/web_server.ern` as it started was lost, and the server listened on. A program that only sleeps showed it in 4 of 14 runs when the signal came within 0.1 seconds of `ern run`, against report §8.6, which has a termination end a program as a return of `main` does. It is Ernest's, carried as joagre/ernest#63; the examples write nothing around it. Principle 1 decided the finding: an operator's stop is lost by its timing.

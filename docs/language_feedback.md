@@ -10,3 +10,4 @@ What writing Ernest felt against the principles, a line each, carried to Ernest 
 - **A doc example that only declares a function must end in a bare name.** Carried to Ernest as joagre/ernest#58, by its Feedback form, which holds the line whole.
 - **A hole takes a name or a field alone, so a `let` is written to feed it.** Carried to Ernest as joagre/ernest#59, by its Feedback form, which holds the line whole.
 - **A fault that `Process.run` answers as a value is still reported as unhandled.** Carried to Ernest as joagre/ernest#60, by its Feedback form, which holds the line whole.
+- **A `SIGTERM` that comes while `ern run` starts is lost on some runs, and the program runs on.** Carried to Ernest as joagre/ernest#63, by its Defect form, which holds the line whole.

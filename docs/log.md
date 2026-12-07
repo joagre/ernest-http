@@ -99,3 +99,7 @@ The two that cut a head and a chunked body over five reads paced the writer by t
 ## The termination's line goes
 
 *2026-12-06.* joagre/ernest#63 is closed as decided before, and its line goes. Report §12.4, in the installed 0.13.0, already says that a signal before the runtime can take signals, in the host's first fraction of a second, may be lost or may end the program as the host ends it, and §8.6 and §11.8 point there. The line was filed after a search of the report for `SIGTERM` alone, which missed that sentence. The host itself loses it: a plain `erl -noshell` does at the same delays, its defect erlang/otp#12204. An operator signals once a program has said it is ready, as the server's "listening on" says.
+
+## The template's v0.13.6
+
+*2026-12-07.* The repository takes `ernest-template`'s v0.13.6, which answers joagre/ernest-template#30 and #31. `make examples` succeeds, saying so, where `examples/` holds no program. The archive and the installation carry no name that begins with a dot: of each Erlang application's `ebin/` its `.beam` files and its `.app` file alone, and of each package under `lib/` and of a `priv/` every name but those. `release` and `install` refuse a path `ERL_PRIV` names that holds such a name. The Makefile, but for its variables, and `docs/build.md` come whole, and the tag's message changes nothing in the copy's own files. Here `ERL_PRIV` is empty, and an archive built on a clone with the change committed lists the same paths as one built before it. No principle decided it: the template's files come whole.

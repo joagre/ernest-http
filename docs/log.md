@@ -103,3 +103,7 @@ The two that cut a head and a chunked body over five reads paced the writer by t
 ## The template's v0.13.6
 
 *2026-12-07.* The repository takes `ernest-template`'s v0.13.6, which answers joagre/ernest-template#30 and #31. `make examples` succeeds, saying so, where `examples/` holds no program. The archive and the installation carry no name that begins with a dot: of each Erlang application's `ebin/` its `.beam` files and its `.app` file alone, and of each package under `lib/` and of a `priv/` every name but those. `release` and `install` refuse a path `ERL_PRIV` names that holds such a name. The Makefile, but for its variables, and `docs/build.md` come whole, and the tag's message changes nothing in the copy's own files. Here `ERL_PRIV` is empty, and an archive built on a clone with the change committed lists the same paths as one built before it. No principle decided it: the template's files come whole.
+
+## The template's v0.13.7
+
+*2026-12-07.* The repository takes `ernest-template`'s v0.13.7, which answers joagre/ernest-template#32: an application's `make install` copies the documents by `cp`, file by file, so that under `sudo` they are root's, and a document that does not copy fails the install. The Makefile, but for its variables, and `docs/build.md` come whole, and the tag's message changes nothing in the copy's own files. Here, a library, nothing that runs changes: the line stands in an application's `install` alone. No principle decided it: the template's files come whole.

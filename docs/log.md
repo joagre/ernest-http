@@ -115,3 +115,7 @@ The two that cut a head and a chunked body over five reads paced the writer by t
 ## The template's v0.13.12
 
 *2026-12-09.* The repository takes `ernest-template`'s v0.13.12, on its commit 5ce91c0: `docs/README.md`, the copy's own, takes the template's line for `known_issues.md` word for word, as the tag's message asks of a copy that has the old line: a line stands under its family's heading until it leaves by its kind, where it said until the user takes one up, which v0.13.10's rules left stale. `CLAUDE.md`'s *becomes an item when the user takes it up* stands, since a corner a user must build on purpose to meet still waits for the user. No principle decided it: the list says what the file says.
+
+## The template's v0.13.13
+
+*2026-12-09.* The repository takes `ernest-template`'s v0.13.13, whose `docs/release.md`, taken whole, has a release close, once its tag is pushed, each open issue of this repository's tracker that it answers, with a comment naming the release and the design's section where the answer is read. Nothing else changes. No principle decided it: the template's file comes whole.

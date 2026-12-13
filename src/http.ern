@@ -903,9 +903,8 @@ fn firstPassing(bytes : Bytes, limits : Limits) : Int =
 // The bytes with what `read` answers next after them, `read` given the
 // milliseconds until the deadline, as `Tcp.read` waits on a socket. A
 // deadline passed is a timeout, as a wait given no time is (report Appendix
-// E.0, shape rule 8), though a socket holds bytes that have arrived, which
-// a read given no time answers: so a client that keeps sending meets the
-// deadline too.
+// E.0, shape rule 8), even where bytes have arrived: so a client that keeps
+// sending meets the deadline too.
 fn received(read : (Int) -> Either(Io.Error, Bytes),
             bytes : Bytes,
             deadline : Int) : Either(SocketError, Bytes) = {

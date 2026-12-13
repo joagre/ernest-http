@@ -180,7 +180,7 @@ let documentChunks : List(String) =
 
 // The fetch run in a process of its own, which closes the socket the fetch
 // opens as it ends.
-fn fetchApart(url : String, caFile : Optional(Path)) : Either(String, #(Http.Response, Bytes)) =
+fn fetchApart(url : String, caFile : Option(Path)) : Either(String, #(Http.Response, Bytes)) =
     match Process.run(fn() = fetch(url, caFile)) {
         Right(fetched) -> fetched
       | Left(reason) -> Left("the fetch ended, " <> Io.show(reason))
@@ -189,7 +189,7 @@ fn fetchApart(url : String, caFile : Optional(Path)) : Either(String, #(Http.Res
 // The response to a GET of the URL, and its body. Nothing here closes the
 // socket: it is the process's that opened it, which `fetchApart` starts for
 // the fetch alone, and closes as that process ends (report Appendix E.18).
-fn fetch(url : String, caFile : Optional(Path)) : Either(String, #(Http.Response, Bytes)) = {
+fn fetch(url : String, caFile : Option(Path)) : Either(String, #(Http.Response, Bytes)) = {
     let target <- targetOf(url);
     let socket <- connect(target, caFile);
     let request =
@@ -219,7 +219,7 @@ let bodyLimit = 10000000
 // A socket to the target, opened plainly or over TLS as its URL's scheme
 // says, the server's certificate checked against the certificates in the
 // file.
-fn connect(target : Target, caFile : Optional(Path)) : Either(String, Address(Tcp.SocketMsg)) =
+fn connect(target : Target, caFile : Option(Path)) : Either(String, Address(Tcp.SocketMsg)) =
     match #(target.transport, caFile) {
         #(Plain, _) ->
             Either.mapLeft(Tcp.connect(target.host, target.port, 10000),
@@ -236,8 +236,8 @@ fn connect(target : Target, caFile : Optional(Path)) : Either(String, Address(Tc
 // the host and the port as the URL names them (RFC 9110 §7.2). A URL's
 // scheme is read in any case (RFC 3986 §3.1).
 fn targetOf(url : String) : Either(String, Target) = {
-    let reference <- Either.fromOptional(Uri.parse(url), "not a URL: " <> Io.show(url));
-    let transport = Optional.andThen(reference.scheme, transportOf);
+    let reference <- Either.fromOption(Uri.parse(url), "not a URL: " <> Io.show(url));
+    let transport = Option.andThen(reference.scheme, transportOf);
     match #(transport, reference.authority) {
         #(Some(found), Some(Uri.Authority(userinfo = None, =host, =port))) when host != "" -> {
             let path = if reference.path == "" then "/" else reference.path;
@@ -247,7 +247,7 @@ fn targetOf(url : String) : Either(String, Target) = {
             };
             Right(Target(transport = found,
                          =host,
-                         port = Optional.withDefault(port, defaultPort(found)),
+                         port = Option.withDefault(port, defaultPort(found)),
                          authority = hostHeader(host, port),
                          path = path <> query))
         }
@@ -259,7 +259,7 @@ fn targetOf(url : String) : Either(String, Target) = {
 }
 
 // The transport a URL's scheme names, in any case.
-fn transportOf(scheme : String) : Optional(Transport) =
+fn transportOf(scheme : String) : Option(Transport) =
     match String.toLower(scheme) {
         "http" -> Some(Plain)
       | "https" -> Some(Tls)
@@ -276,7 +276,7 @@ fn defaultPort(transport : Transport) : Int =
 // The host and the port as a `Host` header writes them, an IPv6 address in
 // the brackets `Uri.parse` takes off it: of the hosts a URL names, an IPv6
 // address alone holds a `:` (RFC 3986 §3.2.2).
-fn hostHeader(host : String, port : Optional(Int)) : String = {
+fn hostHeader(host : String, port : Option(Int)) : String = {
     let written = if String.contains(host, ":") then "[\{host}]" else host;
     match port {
         Some(number) -> "\{written}:\{number}"
@@ -297,7 +297,7 @@ fn report(response : Http.Response, body : Bytes) : Either(String, List(String))
 
 // The status, the content type and the size.
 fn summary(response : Http.Response, body : Bytes) : List(String) = {
-    let contentType = Optional.withDefault(Http.header(response.headers, "Content-Type"), "none");
+    let contentType = Option.withDefault(Http.header(response.headers, "Content-Type"), "none");
     ["status: " <> statusText(response.status),
      "content type: \{contentType}",
      "body: " <> counted(Bytes.size(body), "byte")]
@@ -306,7 +306,7 @@ fn summary(response : Http.Response, body : Bytes) : List(String) = {
 // The shape of the JSON value the body holds, or the failure where it holds
 // none.
 fn bodyShape(body : Bytes) : Either(String, List(String)) = {
-    let text <- Either.fromOptional(String.fromUtf8(body), "the body is not UTF-8 text");
+    let text <- Either.fromOption(String.fromUtf8(body), "the body is not UTF-8 text");
     let value <-
         Either.mapLeft(Json.parse(text), fn(error) = "the body is not JSON: " <> Io.show(error));
     Right(shape(value))

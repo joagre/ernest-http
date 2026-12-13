@@ -39,18 +39,18 @@ Http.writeChunk : (Address(Tcp.SocketMsg), Bytes, Int) -> Either(SocketError, Un
 Http.writeBody : (Address(Tcp.SocketMsg), Bytes, Int) -> Either(SocketError, Unit) // bytes of a body as they are, a later piece of one the head's Content-Length counts
 Http.errorText : (Error) -> String // the error in words
 Http.socketErrorText : (SocketError) -> String // the error of a function over a socket in words
-Http.header : (List(Header), String) -> Optional(String) // the first value under the name, in any case
+Http.header : (List(Header), String) -> Option(String) // the first value under the name, in any case
 Http.headers : (List(Header), String) -> List(String) // every value under the name, in order
 Http.elements : (List(Header), String) -> List(String) // every element of the values under the name, parted at commas, in order
 Http.renderResponse : (Response, Bytes) -> Bytes // the head and the body
 Http.renderRequest : (Request, Bytes) -> Bytes // the head and the body
 Http.reason : (Int) -> String // the phrase of IANA's registry of status codes, RFC 9110's among them; "" for a status it does not assign, or assigns for a time or has made obsolete
 Http.date : (Int) -> String // IMF-fixdate, in UTC; a time before the year 0 faults with Fault("the time is before the year 0"), and one past the year 9999 with Fault("the time is past the year 9999") (report §7.4)
-Http.parseDate : (String) -> Optional(Int) // IMF-fixdate, RFC 850's or asctime's form; None for another
-Http.target : (Request) -> Optional(Uri.Reference) // the target read in its form, by the method; None for one of no form
-Http.filePath : (Request, Path) -> Optional(Path) // the request's path under the root; None for a target of no form, a path that does not begin with /, and a segment that holds a separator, U+0000, bytes that are not UTF-8, or is . or ..
+Http.parseDate : (String) -> Option(Int) // IMF-fixdate, RFC 850's or asctime's form; None for another
+Http.target : (Request) -> Option(Uri.Reference) // the target read in its form, by the method; None for one of no form
+Http.filePath : (Request, Path) -> Option(Path) // the request's path under the root; None for a target of no form, a path that does not begin with /, and a segment that holds a separator, U+0000, bytes that are not UTF-8, or is . or ..
 Http.cookies : (List(Header)) -> List(#(String, String)) // every Cookie header's pairs, in order
-Http.cookie : (List(Header), String) -> Optional(String) // the first cookie under the name
+Http.cookie : (List(Header), String) -> Option(String) // the first cookie under the name
 Http.chunk : (Bytes) -> Bytes // one chunk of the chunked coding; empty bytes the last chunk
 ```
 

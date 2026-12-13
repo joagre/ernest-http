@@ -1,13 +1,13 @@
 /// HTTP/1.1's messages as RFC 9112 writes them: a request's or a response's
 /// head read from bytes or from a socket, the body after it, and a head and a
-/// body written, with a request's target and cookies and RFC 9110's dates and
-/// status phrases.
+/// body written. With them come a request's target and cookies, and RFC
+/// 9110's dates and status phrases.
 ///
 /// Use it to serve HTTP over `Tcp`, or to speak it to a server. A server
 /// reads a request's head with `readRequest` and its body with
-/// `readRequestBody`, its target with `target` and a cookie with `cookie`,
-/// and writes its response with `writeResponse`, a body in chunks with
-/// `writeChunk` or in pieces under `Content-Length` with `writeBody`; a
+/// `readRequestBody`, its target with `target` and a cookie with `cookie`.
+/// It writes its response with `writeResponse`, a body in chunks with
+/// `writeChunk` or in pieces under `Content-Length` with `writeBody`. A
 /// client writes its request with `writeRequest` and reads the response
 /// with `readResponse` and `readResponseBody`. `parseRequest` and
 /// `parseResponse` read a head from bytes a program already holds, and
@@ -186,9 +186,9 @@ export type Limits = Limits(
     headers : Int)
 
 /// The limits a head is read within where a program has no reason to
-/// choose its own: a line of 8192 bytes, past the 8000 that RFC 9112,
-/// section 3, recommends a recipient read in a request line, and header
-/// lines of 65536 bytes together.
+/// choose its own: a line of 8192 bytes, and header lines of 65536 bytes
+/// together. A line's 8192 bytes are past the 8000 that RFC 9112, section
+/// 3, recommends a recipient read in a request line.
 ///
 /// ### Examples
 ///
@@ -207,15 +207,15 @@ export let defaultLimits : Limits = Limits(line = 8192, headers = 65536)
 /// // => Left(Http.Malformed)
 /// ```
 export type Error =
-    /// A first line that is no request line or no status line, a request
-    /// line with no version, a request line or a status line whose version
-    /// is not `HTTP/`, a digit, `.` and a digit, and a status line whose
-    /// status is not three digits from 100 to 999 among them, and a request
-    /// line whose method is no token or whose target holds a byte outside
-    /// visible ASCII; a header line with no name, a name that is no token, or
-    /// no `:`; a header value holding a carriage return, a line feed or a
-    /// NUL, a request's header folded over two lines among them, or bytes
-    /// that are not UTF-8; or a body whose framing cannot be read.
+    /// A first line that is no request line or no status line. Among them
+    /// are a request line with no version, and a request line or a status
+    /// line whose version is not `HTTP/`, a digit, `.` and a digit. A status
+    /// line whose status is not three digits from 100 to 999 is among them
+    /// too. A request line whose method is no token or whose target holds a
+    /// byte outside visible ASCII. A header line with no name, a name that is
+    /// no token, or no `:`. A header value holding a carriage return, a line
+    /// feed or a NUL, a request's header folded over two lines among them, or
+    /// bytes that are not UTF-8. A body whose framing cannot be read.
     Malformed
   /// A first line past the limit of a line.
   | LineTooLong
@@ -264,17 +264,17 @@ export type SocketError =
 /// or `Incomplete` where they end before the head's empty line.
 ///
 /// The request line is three words parted at runs of spaces and tabs: the
-/// method, the target and the version, `HTTP/`, a digit, `.` and a digit,
-/// which is read as written, `HTTP/2.0` as `Version(major = 2, minor = 0)`.
-/// A line without a version, as HTTP/0.9 wrote it, or whose third word is
-/// no version, `HTTP/1.10` among them, is `Malformed`, and so is a status
-/// line. The method is a token, one or more of the ASCII letters and digits
-/// and of ``!#$%&'*+-.^_`|~``, and the target is visible ASCII, U+0021 to
-/// U+007E: a request line whose method or target is otherwise, `G@T` or
-/// `/café`, is `Malformed`, and so is a header line whose name is no token,
-/// `Host : a` among them. One empty line before the request line is
-/// skipped, as RFC 9112, section 2.2 has a server skip it, and a second is
-/// `Malformed`.
+/// method, the target and the version. The version is `HTTP/`, a digit, `.`
+/// and a digit, and is read as written, `HTTP/2.0` as
+/// `Version(major = 2, minor = 0)`. A line without a version, as HTTP/0.9
+/// wrote it, or whose third word is no version, `HTTP/1.10` among them, is
+/// `Malformed`, and so is a status line. The method is a token, one or more
+/// of the ASCII letters and digits and of ``!#$%&'*+-.^_`|~``. The target is
+/// visible ASCII, U+0021 to U+007E. A request line whose method or target is
+/// otherwise, `G@T` or `/café`, is `Malformed`. So is a header line whose
+/// name is no token, `Host : a` among them. One empty line before the
+/// request line is skipped, as RFC 9112, section 2.2 has a server skip it,
+/// and a second is `Malformed`.
 ///
 /// A first line past `limits.line` bytes is `LineTooLong`. A header line past
 /// it, and header lines past `limits.headers` bytes together, are
@@ -301,9 +301,9 @@ export fn parseRequest(bytes : Bytes, limits : Limits) : Either(Error, Parsed(Re
     parsed(requestHeading(bytes, limits, 1), limits)
 
 /// The response whose head `bytes` begin with, and the bytes after the head,
-/// or `Incomplete` where they end before the head's empty line, read as
-/// `parseRequest` reads a request's, except that no empty line before the
-/// status line is skipped: one is `Malformed`.
+/// or `Incomplete` where they end before the head's empty line. The head is
+/// read as `parseRequest` reads a request's, except that no empty line
+/// before the status line is skipped: one is `Malformed`.
 ///
 /// The status line is the version, read as `parseRequest` reads a request
 /// line's, the status, three digits from 100 to 999, and a phrase, which
@@ -380,7 +380,7 @@ foreign fn readField(bytes : Bytes, size : Int) : Line =
 
 // design §5: the head a first line's reading leads to, or
 // `Incomplete`.
-fn parsed(first : Either(Error, Optional(Heading(a))), limits : Limits) : Either(Error, Parsed(a)) =
+fn parsed(first : Either(Error, Option(Heading(a))), limits : Limits) : Either(Error, Parsed(a)) =
     match first {
         Right(Some(heading)) ->
             match headerLines(heading, limits) {
@@ -408,7 +408,7 @@ fn parsed(first : Either(Error, Optional(Heading(a))), limits : Limits) : Either
 // cannot read is held to the line's limit here.
 fn requestHeading(bytes : Bytes,
                   limits : Limits,
-                  skips : Int) : Either(Error, Optional(Heading(Request))) =
+                  skips : Int) : Either(Error, Option(Heading(Request))) =
     if Bytes.isEmpty(bytes) then
         Right(None)
     else if limits.line < 1 then
@@ -460,7 +460,7 @@ fn requestHeading(bytes : Bytes,
 // digits section 4 writes, from 100 to 999; its phrase is dropped: the
 // status's is `reason`'s. A line the host cannot read is held to the line's
 // limit, as a request's is.
-fn responseHeading(bytes : Bytes, limits : Limits) : Either(Error, Optional(Heading(Response))) =
+fn responseHeading(bytes : Bytes, limits : Limits) : Either(Error, Option(Heading(Response))) =
     if Bytes.isEmpty(bytes) then
         Right(None)
     else if limits.line < 1 then
@@ -546,7 +546,7 @@ fn isRefusedAhead(bytes : Bytes, size : Int, sender : Sender) : Bool =
     Bytes.contains(bytes, <<'\n':utf8>>)
         && match readField(bytes <> <<'X':utf8>>, size) {
             Unreadable(line = _) -> true
-          | Field(=name, =value) -> Optional.isNone(headerOf(name, value, sender))
+          | Field(=name, =value) -> Option.isNone(headerOf(name, value, sender))
           | _ -> false
         }
 
@@ -557,7 +557,7 @@ fn isRefusedAhead(bytes : Bytes, size : Int, sender : Sender) : Bool =
 // a request's header folded over two lines holds, or a NUL, which RFC 9110,
 // section 5.5 has a recipient refuse, or one that is not UTF-8, which no
 // `String` holds. A server's value is unfolded first.
-fn headerOf(name : String, value : Bytes, sender : Sender) : Optional(Header) =
+fn headerOf(name : String, value : Bytes, sender : Sender) : Option(Header) =
     if name == "" then
         None
     else {
@@ -727,8 +727,8 @@ fn isTarget(bytes : Bytes) : Bool =
 /// `carried` is what an earlier read took past its head, and is read first;
 /// the socket is read only where it holds no whole head. The milliseconds
 /// bound the whole head and not each read. `Socket(Timeout)` is the
-/// milliseconds passed before the head ended, `Socket(Closed)` the
-/// connection closed before it, and `Protocol(error)` the head refused, as
+/// milliseconds passed before the head ended, and `Socket(Closed)` the
+/// connection closed before it. `Protocol(error)` is the head refused, as
 /// `parseRequest` refuses it, at the bytes that pass the limits, though no
 /// line feed comes after them. It never answers `Protocol(BodyTooLarge)`,
 /// which a body's read alone finds.
@@ -765,8 +765,8 @@ export fn readRequest(socket : Address(Tcp.SocketMsg),
 /// `Protocol(BodyTooLarge)`, which a body's read alone finds.
 ///
 /// A response of status 1xx is an interim one, which a server may send
-/// before its final response: a client that reads one reads again, given
-/// the bytes this read answers as `carried`, for the response after it.
+/// before its final response. A client that reads one reads again for the
+/// response after it, given the bytes this read answers as `carried`.
 ///
 /// ### Examples
 ///
@@ -811,7 +811,7 @@ type HeadReading(a) = HeadReading(
     read : (Int) -> Either(Io.Error, Bytes),
     deadline : Int,
     limits : Limits,
-    first : (Bytes) -> Either(Error, Optional(Heading(a))))
+    first : (Bytes) -> Either(Error, Option(Heading(a))))
 
 // design §8: the head the bytes begin with, read on while it is
 // incomplete, each read given what is left until the deadline.
@@ -892,13 +892,13 @@ fn received(read : (Int) -> Either(Io.Error, Bytes),
 }
 
 /// The body of `request`, which `socket` sends after the bytes `carried`,
-/// read within `ms` milliseconds, and the bytes read after it; at most
-/// `limit` bytes as they come on the connection, the chunked coding's
+/// read within `ms` milliseconds, and the bytes read after it. The body is at
+/// most `limit` bytes as they come on the connection, the chunked coding's
 /// framing among them.
 ///
 /// Where `Transfer-Encoding` names `chunked` last, the chunks are decoded,
-/// each chunk's extensions and the trailers after the last chunk dropped;
-/// where it names another coding last, names `chunked` twice or stands
+/// each chunk's extensions and the trailers after the last chunk dropped.
+/// Where it names another coding last, names `chunked` twice or stands
 /// beside a `Content-Length`, the body is `Protocol(Malformed)` (RFC 9112,
 /// sections 6.1 and 6.3). Otherwise `Content-Length` gives the body's size:
 /// one that is no decimal number, or two that name different numbers, are
@@ -907,19 +907,19 @@ fn received(read : (Int) -> Either(Io.Error, Bytes),
 /// socket is not read.
 ///
 /// The codings are `elements(request.headers, "Transfer-Encoding")`, each
-/// compared in any case of the letters `A` to `Z`; a coding with a
+/// compared in any case of the letters `A` to `Z`. A coding with a
 /// parameter, `chunked;q=1`, is not `chunked`, and a header that names no
 /// coding is read as naming another last. A `Transfer-Encoding` value in
 /// which a quoted string does not end is `Protocol(Malformed)`. A chunk's
 /// size line is hexadecimal digits, then spaces and tabs, then the
-/// extensions after a `;`, the last two of which may be absent; one of
-/// another form, white space before the size among them, or a chunk's
-/// bytes not followed directly by a line's ending, is `Protocol(Malformed)`,
-/// and a trailer is dropped whatever its form.
+/// extensions after a `;`, the last two of which may be absent. A size line
+/// of another form, white space before the size among them, is
+/// `Protocol(Malformed)`, and so are a chunk's bytes not followed directly
+/// by a line's ending. A trailer is dropped whatever its form.
 ///
 /// A client whose request carries `Expect: 100-continue` may hold its body
 /// back until the server answers with status 100 (RFC 9110, section
-/// 10.1.1): a server that reads such a body writes a response of status 100
+/// 10.1.1). A server that reads such a body writes a response of status 100
 /// first, or the read waits on the client.
 ///
 /// `carried` is what the head's reader took past the head, and is read
@@ -1087,7 +1087,7 @@ fn coded(codings : List(String), sender : Sender) : Either(String, Framing) =
     }
 
 // The number the digits 0 to 9 write, of which there is at least one.
-fn decimal(text : String) : Optional(Int) =
+fn decimal(text : String) : Option(Int) =
     if text != "" && List.all(String.toList(text), Char.isAsciiDigit) then
         String.toInt(text)
     else
@@ -1103,7 +1103,7 @@ fn chunks(reading : Reading,
           consumed : Int,
           body : Bytes) : Either(SocketError, #(Bytes, Bytes)) = {
     let #(sizeLine, afterSize, consumed) <- line(reading, bytes, consumed);
-    let size <- Either.fromOptional(chunkSize(sizeLine), Protocol(Malformed));
+    let size <- Either.fromOption(chunkSize(sizeLine), Protocol(Malformed));
     if size == 0 then
         Either.map(trailers(reading, afterSize, consumed), fn(rest) = #(body, rest))
     else if consumed + size > reading.limit then
@@ -1120,7 +1120,7 @@ fn chunks(reading : Reading,
 
 // A chunk's size, the hexadecimal digits before any `;` and the spaces and
 // tabs before it.
-fn chunkSize(sizeLine : Bytes) : Optional(Int) = {
+fn chunkSize(sizeLine : Bytes) : Option(Int) = {
     let digits = match Bytes.splitOnce(sizeLine, <<';':utf8>>) {
         Some(#(before, _)) -> before
       | None -> sizeLine
@@ -1133,7 +1133,7 @@ fn chunkSize(sizeLine : Bytes) : Optional(Int) = {
 }
 
 fn isHexadecimal(char : Char) : Bool =
-    Optional.isSome(Char.digitValue(char, 16))
+    Option.isSome(Char.digitValue(char, 16))
 
 // RFC 9112, section 7.1.2: the trailer lines after the last chunk, dropped,
 // to the empty line that ends the body, and the bytes after it.
@@ -1252,10 +1252,9 @@ export fn socketErrorText(error : SocketError) : String =
 /// Http.header([Http.Header(name = "Content-Type", value = "text/html")], "content-type")
 /// // => Some("text/html")
 /// ```
-export fn header(headers : List(Header), name : String) : Optional(String) = {
+export fn header(headers : List(Header), name : String) : Option(String) = {
     let wanted = String.toAsciiLower(name);
-    Optional.map(List.find(headers, fn(header) = isNamed(header, wanted)),
-                 fn(header) = header.value)
+    Option.map(List.find(headers, fn(header) = isNamed(header, wanted)), fn(header) = header.value)
 }
 
 /// Every value under `name` in `headers`, in their order, the names compared
@@ -1356,10 +1355,10 @@ fn kept(element : Bytes, size : Int, acc : List(String)) : List(String) = {
     if Bytes.isEmpty(element) then acc else String.fromUtf8Lossy(element) :: acc
 }
 
-/// The pairs of every `Cookie` header in `fields`, RFC 6265's, in order:
-/// each value parted at `;`, each part parted at its first `=`, the cookie's
-/// name before it and its value after, each trimmed of the spaces and tabs
-/// around it.
+/// The pairs of every `Cookie` header in `fields`, RFC 6265's, in order.
+/// Each value is parted at `;`. Each part is parted at its first `=`, the
+/// cookie's name before it and its value after, each trimmed of the spaces
+/// and tabs around it.
 ///
 /// A part with no `=` or with an empty name is dropped. A value is
 /// otherwise kept as written, its quotes among them.
@@ -1377,8 +1376,8 @@ export fn cookies(fields : List(Header)) : List(#(String, String)) =
 
 // design §7: a part of a `Cookie` value as the cookie's name and its value,
 // each trimmed; `None` where the part has no `=` or no name.
-fn cookiePair(part : String) : Optional(#(String, String)) =
-    Optional.andThen(String.splitOnce(part, "="), fn(#(name, value)) = {
+fn cookiePair(part : String) : Option(#(String, String)) =
+    Option.andThen(String.splitOnce(part, "="), fn(#(name, value)) = {
         let name = trimmedText(name);
         if name == "" then None else Some(#(name, trimmedText(value)))
     })
@@ -1393,9 +1392,9 @@ fn cookiePair(part : String) : Optional(#(String, String)) =
 /// Http.cookie([Http.Header(name = "Cookie", value = "sid=31d4d96e; theme=dark")], "sid")
 /// // => Some("31d4d96e")
 /// ```
-export fn cookie(headers : List(Header), name : String) : Optional(String) =
-    Optional.map(List.find(cookies(headers), fn(#(found, _)) = found == name),
-                 fn(#(_, value)) = value)
+export fn cookie(headers : List(Header), name : String) : Option(String) =
+    Option.map(List.find(cookies(headers), fn(#(found, _)) = found == name),
+               fn(#(_, value)) = value)
 
 /// The request's target read as a URI reference, in the form RFC 9112 has
 /// a server read it by the method; `None` for a target of no form.
@@ -1412,9 +1411,9 @@ export fn cookie(headers : List(Header), name : String) : Optional(String) =
 /// A path and a query, the whole of an origin form and what follows an
 /// absolute form's scheme and authority, are percent-encoded before they
 /// are read. Each visible ASCII character RFC 3986 writes in neither but
-/// `#` is encoded, `"`, `<`, `>`, `[`, `\`, `]`, `^`, `` ` ``, `{`, `|` and
-/// `}`, some of which a browser sends raw, and so is a `%` before no two
-/// hexadecimal digits, as `%25`. `Uri.percentDecode` gives each back, and
+/// `#` is encoded: `"`, `<`, `>`, `[`, `\`, `]`, `^`, `` ` ``, `{`, `|` and
+/// `}`. A browser sends some of them raw. A `%` before no two hexadecimal
+/// digits is encoded too, as `%25`. `Uri.percentDecode` gives each back, and
 /// the request keeps its target as written. `Uri.percentDecode` of a
 /// segment of the path it answers is never `None`, each `%` there
 /// beginning an encoding. A scheme and an authority are read as written,
@@ -1424,10 +1423,10 @@ export fn cookie(headers : List(Header), name : String) : Optional(String) =
 ///
 /// Whether the scheme, the authority and the `Host` header fit the server is
 /// the server's to decide, and `Uri.parseAuthority` reads a `Host` header's
-/// value. An absolute form is read with userinfo in its
-/// authority, with an empty host or with no authority, where RFC 9110,
+/// value. An absolute form is read with userinfo in its authority, with an
+/// empty host or with no authority. It is read so although RFC 9110,
 /// sections 4.2.1 and 4.2.4 have a recipient reject an `http` URI with an
-/// empty host and treat one with userinfo as an error. A `CONNECT`
+/// empty host, and treat one with userinfo as an error. A `CONNECT`
 /// request's authority is read as written too, with userinfo, with an empty
 /// host or with no port, where RFC 9112, section 3.2.3 writes it as a host
 /// and a port.
@@ -1441,7 +1440,7 @@ export fn cookie(headers : List(Header), name : String) : Optional(String) =
 ///                      target = "/search?q=ernest",
 ///                      version = Http.http11,
 ///                      headers = []);
-///     Optional.map(Http.target(request), fn(reference) = #(reference.path, reference.query))
+///     Option.map(Http.target(request), fn(reference) = #(reference.path, reference.query))
 /// }
 /// // => Some(#("/search", Some("q=ernest")))
 /// ```
@@ -1453,7 +1452,7 @@ export fn cookie(headers : List(Header), name : String) : Optional(String) =
 ///                      target = "example.com:443",
 ///                      version = Http.http11,
 ///                      headers = []);
-///     Optional.andThen(Http.target(request), fn(reference) = reference.authority)
+///     Option.andThen(Http.target(request), fn(reference) = reference.authority)
 /// }
 /// // => Some(Uri.Authority(userinfo = None, host = "example.com", port = Some(443)))
 /// ```
@@ -1464,7 +1463,7 @@ export fn cookie(headers : List(Header), name : String) : Optional(String) =
 /// {
 ///     let request =
 ///         Http.Request(method = "GET", target = "/?a[]=1", version = Http.http11, headers = []);
-///     Optional.andThen(Http.target(request), fn(reference) = reference.query)
+///     Option.andThen(Http.target(request), fn(reference) = reference.query)
 /// }
 /// // => Some("a%5B%5D=1")
 /// ```
@@ -1478,20 +1477,20 @@ export fn cookie(headers : List(Header), name : String) : Optional(String) =
 ///                      target = "http://user@/a.txt",
 ///                      version = Http.http11,
 ///                      headers = []);
-///     Optional.andThen(Http.target(request), fn(reference) = reference.authority)
+///     Option.andThen(Http.target(request), fn(reference) = reference.authority)
 /// }
 /// // => Some(Uri.Authority(userinfo = Some("user"), host = "", port = None))
 /// ```
-export fn target(request : Request) : Optional(Uri.Reference) = {
+export fn target(request : Request) : Option(Uri.Reference) = {
     let text = request.target;
     if request.method == "CONNECT" then
-        Optional.map(Uri.parseAuthority(text),
-                     fn(authority) =
-                         Uri.Reference(scheme = None,
-                                       authority = Some(authority),
-                                       path = "",
-                                       query = None,
-                                       fragment = None))
+        Option.map(Uri.parseAuthority(text),
+                   fn(authority) =
+                       Uri.Reference(scheme = None,
+                                     authority = Some(authority),
+                                     path = "",
+                                     query = None,
+                                     fragment = None))
     else if request.method == "OPTIONS" && text == "*" then
         Uri.parse(text)
     else if String.startsWith(text, "/") then
@@ -1503,7 +1502,7 @@ export fn target(request : Request) : Optional(Uri.Reference) = {
 // RFC 9112, section 3.2.1: a path and its query. The target is read after
 // an empty authority, since a path that begins with `//` would be read as
 // an authority's start.
-fn originForm(text : String) : Optional(Uri.Reference) =
+fn originForm(text : String) : Option(Uri.Reference) =
     match Uri.parse("//" <> String.fromList(encoded(String.toList(text)))) {
         Some(Uri.Reference(=path, =query, fragment = None)) ->
             Some(Uri.Reference(scheme = None, authority = None, =path, =query, fragment = None))
@@ -1513,7 +1512,7 @@ fn originForm(text : String) : Optional(Uri.Reference) =
 
 // RFC 9112, section 3.2.2: an absolute URI, which has a scheme and no
 // fragment.
-fn absoluteForm(text : String) : Optional(Uri.Reference) =
+fn absoluteForm(text : String) : Option(Uri.Reference) =
     match Uri.parse(pathEncoded(text)) {
         Some(Uri.Reference(scheme = Some(_), fragment = None) as reference) -> Some(reference)
       | _ -> None
@@ -1562,7 +1561,7 @@ fn encoded(chars : List(Char)) : List(Char) =
 // The two hexadecimal digits that percent-encode `%` and each visible ASCII
 // character RFC 3986 writes in no path and no query but `#`, which begins
 // a fragment; `None` for any other.
-fn encoding(char : Char) : Optional(#(Char, Char)) =
+fn encoding(char : Char) : Option(#(Char, Char)) =
     match char {
         '"' -> Some(#('2', '2'))
       | '%' -> Some(#('2', '5'))
@@ -1586,10 +1585,10 @@ fn encoding(char : Char) : Optional(#(Char, Char)) =
 /// It reads `target`'s path, whatever the target's scheme and authority. An
 /// empty path is `/` where the target has a scheme, but in an `OPTIONS`
 /// request, whose empty path stays empty, as RFC 9110, section 4.2.3 has
-/// it, and a path that does not begin with `/` is `None`, a `CONNECT`
-/// request's and an `OPTIONS` request's `*` among them. The path is parted
-/// at `/` while still encoded, its empty segments dropped, and each segment
-/// is decoded as `Uri.percentDecode` decodes it: one whose octets hold a
+/// it. A path that does not begin with `/` is `None`, a `CONNECT` request's
+/// and an `OPTIONS` request's `*` among them. The path is parted at `/`
+/// while still encoded, its empty segments dropped, and each segment is
+/// decoded as `Uri.percentDecode` decodes it. A segment whose octets hold a
 /// separator or U+0000, or are not UTF-8, is `None`, so that `%2F` parts
 /// nothing. The segments are placed under `root` by `Path.under`, which
 /// refuses a segment `.` or `..`, `%2E%2E` among them; a path of no
@@ -1611,7 +1610,7 @@ fn encoding(char : Char) : Optional(#(Char, Char)) =
 ///     let placed = fn(target) = {
 ///         let request =
 ///             Http.Request(method = "GET", =target, version = Http.http11, headers = []);
-///         Optional.map(Http.filePath(request, Path("/srv")), Path.toString)
+///         Option.map(Http.filePath(request, Path("/srv")), Path.toString)
 ///     };
 ///     List.map(["/docs/index.html", "/caf%C3%A9", "/", "/%2e%2e/etc/passwd", "/a%2Fb"], placed)
 /// }
@@ -1627,16 +1626,16 @@ fn encoding(char : Char) : Optional(#(Char, Char)) =
 ///                      target = "http://example.org/docs/index.html",
 ///                      version = Http.http11,
 ///                      headers = []);
-///     Optional.map(Http.filePath(request, Path("/srv")), Path.toString)
+///     Option.map(Http.filePath(request, Path("/srv")), Path.toString)
 /// }
 /// // => Some("/srv/docs/index.html")
 /// ```
-export fn filePath(request : Request, root : Path) : Optional(Path) = {
+export fn filePath(request : Request, root : Path) : Option(Path) = {
     let reference <- target(request);
     // RFC 9110, section 4.2.3: an `OPTIONS` of an empty path asks of the
     // server as a whole
     let isRoot =
-        reference.path == "" && Optional.isSome(reference.scheme) && request.method != "OPTIONS";
+        reference.path == "" && Option.isSome(reference.scheme) && request.method != "OPTIONS";
     let path = if isRoot then "/" else reference.path;
     let relative <- String.stripPrefix(path, "/");
     let encoded = List.filter(String.split(relative, "/"), fn(segment) = !String.isEmpty(segment));
@@ -1647,7 +1646,7 @@ export fn filePath(request : Request, root : Path) : Optional(Path) = {
 // design §6, report Appendix G.12: the segments decoded, in order, or
 // `None` where one does not decode, or its octets hold a separator of
 // the path syntax (report Appendix E.14) or U+0000, or are not UTF-8.
-fn decodedSegments(encoded : List(String), acc : List(String)) : Optional(List(String)) =
+fn decodedSegments(encoded : List(String), acc : List(String)) : Option(List(String)) =
     match encoded {
         [] ->
             Some(List.reverse(acc))
@@ -1664,37 +1663,42 @@ fn decodedSegments(encoded : List(String), acc : List(String)) : Optional(List(S
     }
 
 /// The response's head and `body` after it, as bytes to write: the status
-/// line, each header as `name: value`, an empty line and the body, each line
-/// ending in a carriage return and a line feed.
+/// line, each header as `name: value`, an empty line and the body. Each line
+/// ends in a carriage return and a line feed.
 ///
 /// The status line is the response's version, its status and `reason`'s
 /// phrase for it. Where the headers carry neither `Content-Length` nor
 /// `Transfer-Encoding`, and the status is no 1xx, 204 or 304, a
 /// `Content-Length` of the body's size is written after them (RFC 9110,
 /// section 8.6). A header's value is written as given. The writer knows no
-/// request: a response to `HEAD` is given an empty body and, among its
+/// request. A response to `HEAD` is given an empty body and, among its
 /// headers, the `Content-Length` a `GET` would get, which the writer would
 /// otherwise write as 0 (RFC 9110, section 9.3.2).
 ///
 /// ### Errors
 ///
-/// A header's name that is no token, one or more of the ASCII letters and
-/// digits and of ``!#$%&'*+-.^_`|~`` (RFC 9110, section 5.6.2), a header's
-/// value holding a carriage return, a line feed or U+0000, a version whose
-/// major or minor is not one digit, 0 to 9 (RFC 9112, section 2.3), a
-/// status that is not three digits, from 100 to 999 (RFC 9112, section 4),
-/// headers whose framing `readResponseBody` refuses as
-/// `Protocol(Malformed)`, and a body that is not empty given with a status
-/// of 1xx, 204 or 304, or under a head whose `Transfer-Encoding` names
-/// `chunked` last, its codings read as `readResponseBody` reads them, are
-/// each a program's own error, and fault the caller, the cause naming the
-/// header, the version, the status, `Content-Length` or
-/// `Transfer-Encoding`. The framing refused is a `Content-Length` that is
-/// no decimal number or two that name different numbers, and a
-/// `Transfer-Encoding` beside a `Content-Length`, naming `chunked` twice or
-/// holding a quoted string that does not end; the headers of a response of
-/// status 1xx, 204 or 304, which has no body whatever its headers, are not
-/// read for it.
+/// Each of these is a program's own error, and faults the caller:
+///
+/// - a header's name that is no token, one or more of the ASCII letters and
+///   digits and of ``!#$%&'*+-.^_`|~`` (RFC 9110, section 5.6.2);
+/// - a header's value holding a carriage return, a line feed or U+0000;
+/// - a version whose major or minor is not one digit, 0 to 9 (RFC 9112,
+///   section 2.3);
+/// - a status that is not three digits, from 100 to 999 (RFC 9112, section
+///   4);
+/// - headers whose framing `readResponseBody` refuses as
+///   `Protocol(Malformed)`;
+/// - a body that is not empty given with a status of 1xx, 204 or 304, or
+///   under a head whose `Transfer-Encoding` names `chunked` last, its codings
+///   read as `readResponseBody` reads them.
+///
+/// The cause of the fault names the header, the version, the status,
+/// `Content-Length` or `Transfer-Encoding`. The framing refused is a
+/// `Content-Length` that is no decimal number, or two that name different
+/// numbers. A `Transfer-Encoding` beside a `Content-Length`, naming
+/// `chunked` twice or holding a quoted string that does not end, is refused
+/// too. The headers of a response of status 1xx, 204 or 304, which has no
+/// body whatever its headers, are not read for the framing.
 ///
 /// ### Examples
 ///
@@ -1730,21 +1734,25 @@ fn isBodiless(status : Int) : Bool =
 ///
 /// Where the body is not empty and the headers carry neither
 /// `Content-Length` nor `Transfer-Encoding`, a `Content-Length` of the
-/// body's size is written after them; a body is written whatever the
-/// method, and none to an empty body. A program gives a `POST` or a `PUT`
-/// with an empty body `Content-Length: 0` among its headers, as RFC 9110,
-/// section 8.6 has a client send it.
+/// body's size is written after them. It is written whatever the method,
+/// and none to an empty body. A program gives a `POST` or a `PUT` with an
+/// empty body `Content-Length: 0` among its headers, as RFC 9110, section
+/// 8.6 has a client send it.
 ///
 /// ### Errors
 ///
 /// A header, a version, headers whose framing `readRequestBody` refuses,
 /// and a body that is not empty under a head whose `Transfer-Encoding`
-/// names `chunked` last fault the caller as `renderResponse` says, and so
-/// do a method and a target `parseRequest` would refuse, its cause naming
-/// the word: a method that is no token, an empty one among them, and a
-/// target that is empty or holds a character outside U+0021 to U+007E, the
-/// visible ASCII characters, `/café` among them, whose `é` a client writes
-/// `%C3%A9`. A request's framing is refused also where its
+/// names `chunked` last fault the caller as `renderResponse` says. So do a
+/// method and a target `parseRequest` would refuse, its cause naming the
+/// word:
+///
+/// - a method that is no token, an empty one among them;
+/// - a target that is empty or holds a character outside U+0021 to U+007E,
+///   the visible ASCII characters, `/café` among them, whose `é` a client
+///   writes `%C3%A9`.
+///
+/// A request's framing is refused also where its
 /// `Transfer-Encoding` does not name `chunked` last, which leaves its body
 /// no end, and it is read from the headers given, before a `Content-Length`
 /// is added.
@@ -1932,11 +1940,16 @@ export fn chunk(bytes : Bytes) : Bytes =
 ///
 /// ### Errors
 ///
-/// Faults where `renderRequest` faults for another reason, at a header's
-/// name, the method, the target, the version, headers whose framing
-/// `readRequestBody` refuses, or a body that is not empty under a head
-/// whose `Transfer-Encoding` names `chunked` last, with its cause, and
-/// nothing is written.
+/// Faults where `renderRequest` faults for another reason, with its cause,
+/// and nothing is written. Such a fault comes at:
+///
+/// - a header's name;
+/// - the method;
+/// - the target;
+/// - the version;
+/// - headers whose framing `readRequestBody` refuses;
+/// - a body that is not empty under a head whose `Transfer-Encoding` names
+///   `chunked` last.
 ///
 /// ### Examples
 ///
@@ -1972,11 +1985,15 @@ export fn writeRequest(socket : Address(Tcp.SocketMsg),
 ///
 /// ### Errors
 ///
-/// Faults where `renderResponse` faults for another reason, at a header's
-/// name, the version, the status, headers whose framing `readResponseBody`
-/// refuses, or a body that is not empty given with a status of 1xx, 204 or
-/// 304 or under a head whose `Transfer-Encoding` names `chunked` last, with
-/// its cause, and nothing is written.
+/// Faults where `renderResponse` faults for another reason, with its cause,
+/// and nothing is written. Such a fault comes at:
+///
+/// - a header's name;
+/// - the version;
+/// - the status;
+/// - headers whose framing `readResponseBody` refuses;
+/// - a body that is not empty given with a status of 1xx, 204 or 304, or
+///   under a head whose `Transfer-Encoding` names `chunked` last.
 ///
 /// ### Examples
 ///
@@ -2151,8 +2168,9 @@ export fn reason(status : Int) : String =
 /// ### Errors
 ///
 /// Faults where `time` is past the year 9999, with the cause `the time is past
-/// the year 9999`, and where it is before the year 0, with the cause `the time
-/// is before the year 0`, years the form cannot write (report §7.4).
+/// the year 9999`. Faults where `time` is before the year 0, with the cause
+/// `the time is before the year 0`. The form cannot write those years
+/// (report §7.4).
 ///
 /// ### Examples
 ///
@@ -2208,7 +2226,7 @@ let yearZero = -62167219200000
 ///   Http.parseDate("Mon, 06 Nov 1994 08:49:37 GMT"))
 /// // => #(Some(784111777000), Some(784111777000), Some(784111777000), None)
 /// ```
-export fn parseDate(text : String) : Optional(Int) =
+export fn parseDate(text : String) : Option(Int) =
     match String.split(text, " ") {
         [_, day, month, year, clock, "GMT"] ->
             readDate(text, civilOf(fourDigits(year), month, day, clock), date)
@@ -2217,8 +2235,8 @@ export fn parseDate(text : String) : Optional(Int) =
                 [day, month, year] -> {
                     let now = Time.toCivil(Clock.now());
                     let civil =
-                        Optional.map(civilOf(String.toInt(year), month, day, clock),
-                                     fn(civil) = withCentury(civil, now));
+                        Option.map(civilOf(String.toInt(year), month, day, clock),
+                                   fn(civil) = withCentury(civil, now));
                     readDate(text, civil, rfc850)
                 }
               | _ ->
@@ -2233,22 +2251,20 @@ export fn parseDate(text : String) : Optional(Int) =
 // design §12: the time of the date and the time of day, where `write`
 // writes it as `text` is written, which holds the text to its form whole,
 // its digits, its spacing and its day of the week.
-fn readDate(text : String,
-            civil : Optional(Time.Civil),
-            write : (Int) -> String) : Optional(Int) = {
+fn readDate(text : String, civil : Option(Time.Civil), write : (Int) -> String) : Option(Int) = {
     let civil <- civil;
     let time <- Time.fromCivil(civil);
     if write(time) == text then Some(time) else None
 }
 
 // The date and the time of day the parts of a date name, in the year.
-fn civilOf(year : Optional(Int),
+fn civilOf(year : Option(Int),
            monthPart : String,
            dayPart : String,
-           clockPart : String) : Optional(Time.Civil) = {
+           clockPart : String) : Option(Time.Civil) = {
     let year <- year;
     let month <-
-        Optional.map(List.findIndex(months, fn(name) = name == monthPart), fn(index) = index + 1);
+        Option.map(List.findIndex(months, fn(name) = name == monthPart), fn(index) = index + 1);
     let day <- String.toInt(dayPart);
     let #(hour, minute, second) <- match List.map(String.split(clockPart, ":"), String.toInt) {
         [Some(hour), Some(minute), Some(second)] -> Some(#(hour, minute, second))
@@ -2260,7 +2276,7 @@ fn civilOf(year : Optional(Int),
 // design §12: a year of four ASCII digits, as IMF-fixdate and asctime
 // write it; a sign, which `String.toInt` reads, is no digit, so a year
 // before 0 never reaches `date`, which faults on one.
-fn fourDigits(year : String) : Optional(Int) =
+fn fourDigits(year : String) : Option(Int) =
     if String.size(year) == 4 && List.all(String.toList(year), Char.isAsciiDigit) then
         String.toInt(year)
     else
@@ -2348,14 +2364,14 @@ let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oc
 //
 
 // The head a parse found, or none.
-fn headOf(parsed : Either(Error, Parsed(a))) : Optional(a) =
+fn headOf(parsed : Either(Error, Parsed(a))) : Option(a) =
     match parsed {
         Right(Parsed(=head)) -> Some(head)
       | _ -> None
     }
 
 // The request whose head the text holds, within the default limits, or none.
-fn requestOf(text : String) : Optional(Request) =
+fn requestOf(text : String) : Option(Request) =
     headOf(parseRequest(String.toUtf8(text), defaultLimits))
 
 // The request of RFC 9110's example exchange (section 3.9), and its head
@@ -2415,8 +2431,7 @@ let namedValues =
                                             <> " HTTP/1.1\r\n\r\n");
                   let response = Response(version = http11, status = 204, headers = []);
                   Test.equal(#(String.fromUtf8(renderResponse(response, <<>>)),
-                               Optional.isSome(headOf(parseRequest(lineOfSize(8192),
-                                                                   defaultLimits))),
+                               Option.isSome(headOf(parseRequest(lineOfSize(8192), defaultLimits))),
                                parseRequest(lineOfSize(8193), defaultLimits)),
                              #(Some("HTTP/1.1 204 No Content\r\n\r\n"), true, Left(LineTooLong)))
               })
@@ -2432,8 +2447,8 @@ let targetForms =
              "get /a%20b HTTP/1.1"];
         let read =
             fn(line : String) =
-                Optional.map(requestOf("\{line}\r\n\r\n"),
-                             fn(request) = #(request.method, request.target));
+                Option.map(requestOf("\{line}\r\n\r\n"),
+                           fn(request) = #(request.method, request.target));
         Test.equal(List.map(lines, read),
                    [Some(#("GET", "/where?q=now")),
                     Some(#("GET", "http://www.example.org/pub/WWW/TheProject.html")),
@@ -2443,17 +2458,17 @@ let targetForms =
     })
 
 // The target `target` reads in a request of the method.
-fn targetOf(method : String, text : String) : Optional(Uri.Reference) =
+fn targetOf(method : String, text : String) : Option(Uri.Reference) =
     target(Request(=method, target = text, version = http11, headers = []))
 
 // The path `filePath` places a request of the method under `/srv`, as text.
-fn placedOf(method : String, text : String) : Optional(String) = {
+fn placedOf(method : String, text : String) : Option(String) = {
     let request = Request(=method, target = text, version = http11, headers = []);
-    Optional.map(filePath(request, Path("/srv")), Path.toString)
+    Option.map(filePath(request, Path("/srv")), Path.toString)
 }
 
 // A reference with none of its components but the path and the query.
-fn pathAndQuery(path : String, query : Optional(String)) : Uri.Reference =
+fn pathAndQuery(path : String, query : Option(String)) : Uri.Reference =
     Uri.Reference(scheme = None, authority = None, =path, =query, fragment = None)
 
 // design §6: RFC 9112's examples of the four forms, section 3.2.
@@ -2509,12 +2524,12 @@ let noForm =
                                           #("CONNECT", "http://www.example.com/"),
                                           #("OPTIONS", "**")],
                                          fn(#(method, text)) =
-                                             Optional.isSome(targetOf(method, text))),
+                                             Option.isSome(targetOf(method, text))),
                              []))
 
 // The path and the query `target` reads in a GET request's target.
-fn pathAndQueryOf(text : String) : Optional(#(String, Optional(String))) =
-    Optional.map(targetOf("GET", text), fn(reference) = #(reference.path, reference.query))
+fn pathAndQueryOf(text : String) : Option(#(String, Option(String))) =
+    Option.map(targetOf("GET", text), fn(reference) = #(reference.path, reference.query))
 
 // design §6: each character RFC 3986 writes in no path and no query, raw
 // in each, as a browser sends some of them
@@ -2543,10 +2558,10 @@ let browserTargets =
         let texts = ["/?a[]=1", "/?q={x}", "/a[b]"];
         let decodedParts =
             fn(text) =
-                Optional.map(pathAndQueryOf(text),
-                             fn(#(path, query)) =
-                                 #(Uri.percentDecode(path),
-                                   Optional.andThen(query, Uri.percentDecode)));
+                Option.map(pathAndQueryOf(text),
+                           fn(#(path, query)) =
+                               #(Uri.percentDecode(path),
+                                 Option.andThen(query, Uri.percentDecode)));
         Test.equal(#(List.map(texts, pathAndQueryOf), List.map(texts, decodedParts)),
                    #([Some(#("/", Some("a%5B%5D=1"))),
                       Some(#("/", Some("q=%7Bx%7D"))),
@@ -2605,8 +2620,8 @@ let lonePercent =
 let segmentsDecode = Test.Case(name = "each segment of a target's path decodes", run = fn() = {
     let segments =
         fn(text) =
-            Optional.map(pathAndQueryOf(text),
-                         fn(#(path, _)) = List.map(String.split(path, "/"), Uri.percentDecode));
+            Option.map(pathAndQueryOf(text),
+                       fn(#(path, _)) = List.map(String.split(path, "/"), Uri.percentDecode));
     Test.equal(List.map(["/100%/%zz", "/%4/%%41/a%", "/%2/%%/caf%C3%A9"], segments),
                [Some([Some(<<>>), Some(String.toUtf8("100%")), Some(String.toUtf8("%zz"))]),
                 Some([Some(<<>>),
@@ -2635,8 +2650,8 @@ let versions =
                                        "GET / HTTP/1.0\r\n\r\n",
                                        "GET / HTTP/0.9\r\n\r\n"],
                                       fn(text) =
-                                          Optional.map(requestOf(text),
-                                                       fn(request) = request.version)),
+                                          Option.map(requestOf(text),
+                                                     fn(request) = request.version)),
                              [Some(Version(major = 2, minor = 0)),
                               Some(Version(major = 1, minor = 0)),
                               Some(Version(major = 0, minor = 9))]))
@@ -2733,9 +2748,9 @@ let asWritten =
                        "HTTP/1.0 200 Very Fine"];
                   let status =
                       fn(line : String) =
-                          Optional.map(headOf(parseResponse(String.toUtf8("\{line}\r\n\r\n"),
-                                                            defaultLimits)),
-                                       fn(response) = #(response.version.minor, response.status));
+                          Option.map(headOf(parseResponse(String.toUtf8("\{line}\r\n\r\n"),
+                                                          defaultLimits)),
+                                     fn(response) = #(response.version.minor, response.status));
                   Test.equal(#(request, List.map(statuses, status)),
                              #(Some(Request(method = "PATCH",
                                             target = "/a%CC%81",
@@ -2758,8 +2773,8 @@ let emptyLineSkipped =
               run = fn() =
                   Test.equal(#(List.map(["\r\nGET /a HTTP/1.1\r\n\r\n", "\nGET /a HTTP/1.1\n\n"],
                                         fn(text) =
-                                            Optional.map(requestOf(text),
-                                                         fn(request) = request.target)),
+                                            Option.map(requestOf(text),
+                                                       fn(request) = request.target)),
                                List.map(["\r\n", "\r", "\n\r"],
                                         fn(text) =
                                             parseRequest(String.toUtf8(text), defaultLimits)),
@@ -2805,12 +2820,11 @@ let responseFolds =
                   let bareReturn = "HTTP/1.1 200 OK\r\nX: a\r\r\n b\r\n\r\n";
                   let headers = fn(text : String) = {
                       let bytes = String.toUtf8("HTTP/1.1 200 OK\r\n\{text}");
-                      Optional.map(headOf(parseResponse(bytes, defaultLimits)),
-                                   fn(response) = response.headers)
+                      Option.map(headOf(parseResponse(bytes, defaultLimits)),
+                                 fn(response) = response.headers)
                   };
-                  Test.equal(#(Optional.map(headOf(parseResponse(String.toUtf8(text),
-                                                                 defaultLimits)),
-                                            fn(response) = response.headers),
+                  Test.equal(#(Option.map(headOf(parseResponse(String.toUtf8(text), defaultLimits)),
+                                          fn(response) = response.headers),
                                List.map(["X:\r\n b\r\n\r\n",
                                          "X: a\n b\n\n",
                                          "X: a\r\n \r\n b\r\n\r\n"],
@@ -2896,7 +2910,7 @@ let headersInLine =
                   let read =
                       fn(text, line, headers) =
                           Either.map(parseRequest(String.toUtf8(text), Limits(=line, =headers)),
-                                     fn(parsed) = Optional.isSome(headOf(Right(parsed))));
+                                     fn(parsed) = Option.isSome(headOf(Right(parsed))));
                   Test.equal([read("GET / HTTP/1.1\r\nX: abcdefghijklm", 16, 100),
                               read("GET / HTTP/1.1\r\nX: abcdefghijkl", 16, 100),
                               read("\{head}YYY", 100, 10),
@@ -3179,7 +3193,7 @@ let values =
     Test.Case(name = "a value is read without the white space around it, a name as written",
               run = fn() = {
                   let text = "GET / HTTP/1.1\r\nx-CUSTOM: \t a b \t \r\nEmpty:\r\n\r\n";
-                  Test.equal(Optional.map(requestOf(text), fn(request) = request.headers),
+                  Test.equal(Option.map(requestOf(text), fn(request) = request.headers),
                              Some([Header(name = "x-CUSTOM", value = "a b"),
                                    Header(name = "Empty", value = "")]))
               })
@@ -4808,8 +4822,8 @@ let filePathLeft =
                   let placed = fn(text) = placedOf("GET", text);
                   let isDirectory =
                       fn(text) =
-                          Optional.map(targetOf("GET", text),
-                                       fn(reference) = String.endsWith(reference.path, "/"));
+                          Option.map(targetOf("GET", text),
+                                     fn(reference) = String.endsWith(reference.path, "/"));
                   Test.equal(#(List.map(["/a%01b", "/a%1F", "/a%7F", "/a%C2%85"], placed),
                                List.map(["/docs/", "/docs", "/"],
                                         fn(text) = #(placed(text), isDirectory(text)))),

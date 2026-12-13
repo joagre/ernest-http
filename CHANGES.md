@@ -2,6 +2,16 @@
 
 Each release's note, newest first, from the first release on. Between releases the next release's section stands first, headed `## x.y.z, unreleased`, and each change writes its lines there in its commit; the release step dates the heading before its tag and copies the section to the release on GitHub, so that the note is written once (`docs/release.md`). In the repository, `docs/release.md` says what a section holds.
 
+## 0.2.0, unreleased
+
+**Moving from 0.1.0.** What a program of it changes:
+
+- Ernest is installed anew, `ern 0.14.0`, the release `package.conf` names, and the program changes as Ernest's own notes say, its `CHANGES.md` under `share/doc/ernest/`. Among them, `Optional` is `Option`, the type that `header`, `cookie`, `target`, `filePath` and `parseDate` answer: README, *Building*; §3.
+
+The other changes, each where it is read:
+
+- `ern install` of the archive, and `make install` from a checkout, write the module's manual page where `man Ernest.Http` finds it, and `ern uninstall http` removes it: README, *Installing*.
+
 ## 0.1.0, 2026-12-06
 
 The first release of the package `http`, built with `ern 0.13.0`, from Ernest's archive `ern-0.13.0.tar.gz`: the library `Http` that Ernest 0.12.0 shipped among its own and Ernest 0.13.0 drops, as a package of its own. Each § names a section of the design, `docs/design.md`, which the repository and the archive hold.

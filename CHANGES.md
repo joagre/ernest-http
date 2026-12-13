@@ -2,7 +2,9 @@
 
 Each release's note, newest first, from the first release on. Between releases the next release's section stands first, headed `## x.y.z, unreleased`, and each change writes its lines there in its commit; the release step dates the heading before its tag and copies the section to the release on GitHub, so that the note is written once (`docs/release.md`). In the repository, `docs/release.md` says what a section holds.
 
-## 0.2.0, unreleased
+## 0.2.0, 2026-12-13
+
+Http brought to Ernest 0.14.0, with what its readers promise said more exactly, and an example client that reads past interim responses.
 
 **Moving from 0.1.0.** What a program of it changes:
 
@@ -12,7 +14,10 @@ The other changes, each where it is read:
 
 - `ern install` of the archive, and `make install` from a checkout, write the module's manual page where `man Ernest.Http` finds it, and `ern uninstall http` removes it: README, *Installing*.
 - `examples/fetch.ern` reads past each interim response of status 1xx to the final one, all of them within one deadline, and words a body that is not JSON: its first comment.
-- A reader given fewer than 1 millisecond reads nothing from the socket, and answers what its carried bytes hold whole or `Socket(Timeout)`, as it did: the module's page, *Waiting*.
+- A reader given fewer than 1 millisecond reads nothing from the socket, and answers what its carried bytes hold whole or `Socket(Timeout)`, as it did: §8.
+- A reader's `Left` answers none of the bytes the read took, so the connection serves no further read: §8.
+- The library opens, keeps and closes no connection, and reads no `Connection` header: §1.
+- A line or a body is refused as soon as its bytes cannot fit the limit, a line's ending counted, as it was: §5, §9.
 - The archive leaves out `assets/social.png`, the social preview GitHub takes from the repository's settings.
 
 ## 0.1.0, 2026-12-06

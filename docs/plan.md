@@ -14,7 +14,8 @@ Issue #1, with Ernest's comment on it, and Ernest's note under 0.14.0 are the wh
 
 1. Done: the template's v0.14.0, and the code, the design and the README on Ernest 0.14.0.
 2. Done: the release's review, K alone, on the stronger documents model once at the user's word, each finding fixed, carried or dropped.
-3. The round, K again over what the review's fixes wrote, on the coding model; then the note, the tag and the archive, as `docs/release.md` has them. Ernest's session then installs the archive and runs both examples, and the push and the release on GitHub wait for the user's word; issue #1 then closes.
+3. Done: the round, K again over what the review's fixes wrote, on the coding model, each point fixed; and the template's v0.14.1.
+4. The note, the tag and the archive, as `docs/release.md` has them. Ernest's session then installs the archive and runs both examples, and the push and the release on GitHub wait for the user's word; issue #1 then closes.
 
 ## Milestones
 

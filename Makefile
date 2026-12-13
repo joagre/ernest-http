@@ -98,14 +98,15 @@ GIT           = git -c safe.directory=$(CURDIR)
 # deploy/ and assets/, whose pictures the documents may show. Of those three,
 # a checkout gives the files git tracks, so that no untracked file goes in.
 # An unpacked archive gives every file there but those under each directory
-# EXAMPLES_MADE names.
+# EXAMPLES_MADE names. Neither gives assets/social.png, the social preview,
+# which GitHub takes from the repository's settings.
 DOCS          = $(strip \
                 $(wildcard README.md LICENSE THIRD_PARTY_LICENSES ACKNOWLEDGMENTS.md \
                     CHANGES.md docs/design.md) \
-                $(if $(wildcard .git),\
+                $(filter-out assets/social.png,$(if $(wildcard .git),\
                     $(shell $(GIT) ls-files examples deploy assets),\
                     $(shell find examples deploy assets -type f \
-                        $(foreach dir,$(EXAMPLES_MADE),! -path '$(dir)/*') 2>/dev/null)))
+                        $(foreach dir,$(EXAMPLES_MADE),! -path '$(dir)/*') 2>/dev/null))))
 # The sources make release takes: the files git tracks under src/, since a
 # release is made in a checkout alone, where make test runs. Elsewhere git
 # is not asked, since make expands the recipe before make test refuses.

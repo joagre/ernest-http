@@ -9,9 +9,9 @@
 //
 // Called with a path, it runs itself. The server listens on the loopback,
 // on a port the system gives. A client of its own visits it once without a
-// cookie, and twice with the one the first response set. For each visit it
-// writes a line to the named file, the status, its phrase and the body, and
-// then the program ends.
+// cookie, and twice with the one the first response set. For each visit
+// the client writes a line to the named file, the status, its phrase and
+// the body. Then the program ends.
 //
 // A failure is a line on standard error and the status 1. Run with other
 // arguments, it says how it is called and ends with status 2.

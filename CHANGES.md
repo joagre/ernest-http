@@ -11,7 +11,9 @@ Each release's note, newest first, from the first release on. Between releases t
 The other changes, each where it is read:
 
 - `ern install` of the archive, and `make install` from a checkout, write the module's manual page where `man Ernest.Http` finds it, and `ern uninstall http` removes it: README, *Installing*.
-- `examples/fetch.ern` reads past each interim response of status 1xx to the final one, and words a body that is not JSON: its first comment.
+- `examples/fetch.ern` reads past each interim response of status 1xx to the final one, all of them within one deadline, and words a body that is not JSON: its first comment.
+- A reader given fewer than 1 millisecond reads nothing from the socket, and answers what its carried bytes hold whole or `Socket(Timeout)`, as it did: the module's page, *Waiting*.
+- The archive leaves out `assets/social.png`, the social preview GitHub takes from the repository's settings.
 
 ## 0.1.0, 2026-12-06
 

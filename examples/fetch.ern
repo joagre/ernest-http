@@ -206,7 +206,7 @@ fn fetch(url : String, caFile : Option(Path)) : Either(String, #(Http.Response, 
         Either.mapLeft(Http.writeRequest(socket, request, <<>>, 10000),
                        fn(error) = "cannot send the request: " <> socketErrorText(error));
     let #(response, carried) <-
-        Either.mapLeft(finalResponse(socket, <<>>),
+        Either.mapLeft(finalResponse(socket, <<>>, Clock.monotonic() + 10000),
                        fn(error) = "cannot read the response's head: " <> socketErrorText(error));
     let #(body, _) <-
         Either.mapLeft(Http.readResponseBody(socket, carried, response, bodyLimit, 30000),
@@ -214,13 +214,21 @@ fn fetch(url : String, caFile : Option(Path)) : Either(String, #(Http.Response, 
     Right(#(response, body))
 }
 
-// The final response's head and the bytes read after it, past each interim
-// response of status 1xx a server may send before it, each head read from
-// the bytes the read before took past its own (`docs/design.md`, §8).
+// The final response's head, and the bytes read after it. A server may send
+// interim responses, of status 1xx, before it, and each is read and passed
+// over. Each read starts on the bytes the read before took past its head.
+// The deadline, on the monotonic clock, bounds the whole series: each read
+// is given what is left of it, and where nothing is, the read answers
+// `Socket(Timeout)` (`docs/design.md`, §8).
 fn finalResponse(socket : Address(Tcp.SocketMsg),
-                 carried : Bytes) : Either(Http.SocketError, #(Http.Response, Bytes)) = {
-    let #(response, carried) <- Http.readResponse(socket, carried, Http.defaultLimits, 10000);
-    if response.status < 200 then finalResponse(socket, carried) else Right(#(response, carried))
+                 carried : Bytes,
+                 deadline : Int) : Either(Http.SocketError, #(Http.Response, Bytes)) = {
+    let ms = deadline - Clock.monotonic();
+    let #(response, carried) <- Http.readResponse(socket, carried, Http.defaultLimits, ms);
+    if response.status < 200 then
+        finalResponse(socket, carried, deadline)
+    else
+        Right(#(response, carried))
 }
 
 // The most bytes of the response's body.
@@ -408,10 +416,9 @@ fn jsonErrorText(error : Json.Error) : String =
             let shown = byteText(byte);
             "an unexpected \{shown} at line \{at.line}, column \{at.column}"
         }
-      | Json.UnexpectedSequence(=text, =at) -> {
-            let shown = Io.show(text);
-            "an unexpected \{shown} at line \{at.line}, column \{at.column}"
-        }
+      | Json.UnexpectedSequence(=text, =at) ->
+            "an escape that writes no character, or a number too large to hold, \{text} at line "
+                <> "\{at.line}, column \{at.column}"
       | Json.RepeatedMember(=name) -> {
             let shown = Io.show(name);
             "the member \{shown} is named twice"

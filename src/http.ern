@@ -23,8 +23,9 @@
 /// **A head.** A line ends in a line feed, with or without a carriage return
 /// before it. A request's method and target and a header's name are kept as
 /// written, and a header's value without the spaces and tabs around it. A head
-/// that exceeds its `Limits` is refused at the first byte past them, so
-/// that a reader holds no more of a head than the limits allow.
+/// is refused as soon as the bytes read cannot fit its `Limits`, a line's
+/// ending counted, so that a reader holds no more of a head than the limits
+/// allow.
 ///
 /// **The bytes after a head or a body.** A socket answers what has arrived,
 /// which may run past the head, into its body, or past the body, into a
@@ -32,16 +33,22 @@
 /// those bytes, and the next reader is given them as `carried`, which it
 /// reads before the socket.
 ///
-/// **A connection.** The library keeps none, and reads no `Connection`
-/// header: whether a connection carries another exchange is the program's.
-/// The writers add no header but `Content-Length`, so a client gives its
-/// own `Host`.
+/// **A connection.** The library opens, keeps and closes no connection, and
+/// reads no `Connection` header: whether a connection carries another
+/// exchange is the program's. The writers add no header but
+/// `Content-Length`, so a client gives its own `Host` and a server its own
+/// `Date`.
 ///
 /// **Waiting.** The milliseconds a reader is given bound the whole head, or
 /// the whole body, and not each read from the socket, so that a client that
-/// sends a byte a second meets them. A `Left` answers none of the bytes the
-/// read took, so the connection serves no further read, and a program
-/// closes it.
+/// sends a byte a second meets them. A reader given fewer than 1
+/// millisecond reads nothing from the socket: it answers a head or a body
+/// that `carried` holds whole, and otherwise `Socket(Timeout)`.
+///
+/// **After a `Left`.** A reader's `Left`, of either kind, answers none of
+/// the bytes the read took, so a program reads no more from that
+/// connection. It may still write its answer, and then closes the
+/// connection.
 ///
 /// **A body.** The head's headers frame it: the chunked coding, else
 /// `Content-Length`. Where they carry neither, a request has no body, and a
@@ -286,8 +293,8 @@ export type SocketError =
 ///
 /// A first line past `limits.line` bytes is `LineTooLong`. A header line past
 /// it, and header lines past `limits.headers` bytes together, are
-/// `HeadersTooLarge`. Each is found at the first byte past the limit, before
-/// the line's end has come.
+/// `HeadersTooLarge`. Each is found as soon as the bytes cannot fit the
+/// limit, a line's ending counted, before the line's end has come.
 ///
 /// ### Examples
 ///
@@ -737,8 +744,8 @@ fn isTarget(bytes : Bytes) : Bool =
 /// bound the whole head and not each read. `Socket(Timeout)` is the
 /// milliseconds passed before the head ended, and `Socket(Closed)` the
 /// connection closed before it. `Protocol(error)` is the head refused, as
-/// `parseRequest` refuses it, at the first byte past the limits, though no
-/// line feed comes after it. It never answers `Protocol(BodyTooLarge)`,
+/// `parseRequest` refuses it, as soon as the bytes cannot fit the limits,
+/// though no line feed comes after them. It never answers `Protocol(BodyTooLarge)`,
 /// which a body's read alone finds.
 ///
 /// ### Examples
@@ -779,9 +786,9 @@ export fn readRequest(socket : Address(Tcp.SocketMsg),
 /// ### Examples
 ///
 /// A client that asks for a page and reads the final response, past each
-/// interim one, and its body, which may run to the connection's close. It
-/// runs under `Process.run`, whose process closes the socket as it ends,
-/// after a `Left` at any step too:
+/// interim one, every head read by one deadline, and its body, which may
+/// run to the connection's close. It runs under `Process.run`, whose
+/// process closes the socket as it ends, after a `Left` at any step too:
 ///
 /// ```ernest
 /// fn fetch() : Either(Http.SocketError, Bytes) = {
@@ -792,15 +799,20 @@ export fn readRequest(socket : Address(Tcp.SocketMsg),
 ///                      version = Http.http11,
 ///                      headers = [Http.Header(name = "Host", value = "example.com")]);
 ///     let _ <- Http.writeRequest(socket, request, <<>>, 5000);
-///     let #(response, carried) <- finalResponse(socket, <<>>);
+///     let #(response, carried) <- finalResponse(socket, <<>>, Clock.monotonic() + 10000);
 ///     let #(body, _) <- Http.readResponseBody(socket, carried, response, 1000000, 10000);
 ///     Right(body)
 /// }
 ///
 /// fn finalResponse(socket : Address(Tcp.SocketMsg),
-///                  carried : Bytes) : Either(Http.SocketError, #(Http.Response, Bytes)) = {
-///     let #(response, carried) <- Http.readResponse(socket, carried, Http.defaultLimits, 10000);
-///     if response.status < 200 then finalResponse(socket, carried) else Right(#(response, carried))
+///                  carried : Bytes,
+///                  deadline : Int) : Either(Http.SocketError, #(Http.Response, Bytes)) = {
+///     let ms = deadline - Clock.monotonic();
+///     let #(response, carried) <- Http.readResponse(socket, carried, Http.defaultLimits, ms);
+///     if response.status < 200 then
+///         finalResponse(socket, carried, deadline)
+///     else
+///         Right(#(response, carried))
 /// }
 ///
 /// Process.run(fetch)
@@ -924,14 +936,13 @@ fn received(read : (Int) -> Either(Io.Error, Bytes),
 /// The codings are `elements(request.headers, "Transfer-Encoding")`, each
 /// compared in any case of the letters `A` to `Z`. A coding with a
 /// parameter, `chunked;q=1`, is not `chunked`. A `Transfer-Encoding` that
-/// names no coding is read as one whose last coding is not `chunked`. A `Transfer-Encoding` value in
-/// which a quoted string does not end is `Protocol(Malformed)`. A chunk's
-/// size line is hexadecimal digits, then spaces and tabs, then the
-/// extensions after a `;`. The spaces and tabs and the extensions may be
-/// absent. A size line
-/// of another form, white space before the size among them, is
-/// `Protocol(Malformed)`, and so are a chunk's bytes not followed directly
-/// by a line's ending. A trailer is dropped whatever its form.
+/// names no coding is read as one whose last coding is not `chunked`. A
+/// `Transfer-Encoding` value in which a quoted string does not end is
+/// `Protocol(Malformed)`. A chunk's size line is hexadecimal digits, then
+/// spaces and tabs, then the extensions after a `;`. The spaces and tabs
+/// and the extensions may be absent. A size line of another form, white
+/// space before the size among them, is `Protocol(Malformed)`, and so are a
+/// chunk's bytes not followed directly by a line's ending. A trailer is dropped whatever its form.
 ///
 /// A client whose request carries `Expect: 100-continue` may hold its body
 /// back until the server answers with status 100 (RFC 9110, section
@@ -945,8 +956,9 @@ fn received(read : (Int) -> Either(Io.Error, Bytes),
 ///
 /// `limit` counts the body's bytes as they come, the chunks' sizes, their
 /// extensions and the trailers among them. A body past it is
-/// `Protocol(BodyTooLarge)`, found at the first byte past it, or at once
-/// where `Content-Length` or a chunk's size exceeds it. It answers neither
+/// `Protocol(BodyTooLarge)`, found as soon as the bytes read cannot fit
+/// it. It is found at once where `Content-Length` exceeds it, or where a
+/// chunk, with its framing and what came before it, would. It answers neither
 /// `Protocol(LineTooLong)` nor `Protocol(HeadersTooLarge)`, which a head's
 /// read alone finds.
 ///
@@ -980,8 +992,9 @@ export fn readRequestBody(socket : Address(Tcp.SocketMsg),
 ///
 /// A response of status 1xx, 204 or 304 has no body, whatever its headers:
 /// the answer is an empty body and `carried` as it was, and the socket is
-/// not read. Nor has a response to a `HEAD` request, which the reader
-/// cannot know: a client that sent `HEAD` reads no body.
+/// not read. Nor has a response to a `HEAD` request. The reader cannot
+/// tell which request a response answers, so a client that sent `HEAD`
+/// reads no body.
 ///
 /// Where the headers carry neither `Transfer-Encoding` nor `Content-Length`,
 /// or `Transfer-Encoding` names a coding other than `chunked` last, the body
@@ -1433,8 +1446,8 @@ export fn cookie(headers : List(Header), name : String) : Option(String) =
 /// segment of the path it answers is never `None`, each `%` there
 /// beginning an encoding. A scheme and an authority are read as written,
 /// an IP literal's brackets among them. RFC 9112, section 3.2 has a
-/// server answer a target that holds a character RFC 3986 writes in no
-/// path and no query with a 400 or a redirect, and `target` reads it
+/// server answer with a 400 or a redirect a target that holds a character
+/// RFC 3986 writes in no path and no query. `target` reads such a target
 /// instead.
 ///
 /// Whether the scheme, the authority and the `Host` header fit the server is
@@ -1771,8 +1784,7 @@ fn isBodiless(status : Int) : Bool =
 ///
 /// A request's framing is refused also where its
 /// `Transfer-Encoding` does not name `chunked` last, which leaves its body
-/// no end. The framing is read from the headers as given, without the
-/// `Content-Length` the writer may add.
+/// no end.
 ///
 /// ### Examples
 ///
@@ -1957,7 +1969,9 @@ export fn chunk(bytes : Bytes) : Bytes =
 ///
 /// The milliseconds bound the wait `Tcp.write` makes, and the host takes a
 /// write whole, whatever its size. So a write to an end that reads nothing
-/// may answer `Right(Unit)` at once, the host holding its bytes.
+/// may answer `Right(Unit)` at once, the host holding its bytes. A
+/// `Socket(Timeout)` does not undo the write: its bytes may still be sent,
+/// so a program closes the connection.
 ///
 /// ### Errors
 ///
@@ -2046,9 +2060,11 @@ export fn writeResponse(socket : Address(Tcp.SocketMsg),
 ///
 /// A `Left` is `Socket(error)`, as `writeRequest` answers it. The chunks
 /// follow a head that names `Transfer-Encoding: chunked`, written with an
-/// empty body. A server writes them only in answer to a request of HTTP/1.1
-/// or later, as RFC 9112, section 6.1 has it: the writers cannot tell which
-/// request a response answers.
+/// empty body. The writers cannot tell which request a response answers,
+/// so a program writes chunks only in answer to a request of HTTP/1.1 or
+/// later (RFC 9112, section 6.1).
+///
+/// The milliseconds bound the wait as `writeRequest` says.
 ///
 /// ### Examples
 ///
@@ -2079,7 +2095,8 @@ export fn writeChunk(socket : Address(Tcp.SocketMsg),
 /// The head's `Content-Length` counts every piece, and `writeBody` counts
 /// nothing: the pieces are the caller's to make agree with it.
 ///
-/// A `Left` is `Socket(error)`, as `writeRequest` answers it.
+/// A `Left` is `Socket(error)`, as `writeRequest` answers it, and the
+/// milliseconds bound the wait as it says.
 ///
 /// ### Examples
 ///
@@ -3983,18 +4000,22 @@ let fromCarried =
                                                     0)),
                              Right(Right(#(hello, String.toUtf8("GET"))))))
 
-// design §8
+// design §8: a head's read given fewer than 1 millisecond reads nothing
+// from the socket: a head the carried bytes hold a part of is the socket's
+// Timeout, though the client has sent the rest, which a read given time
+// then takes. `fromCarried` covers a head the carried bytes hold whole.
 let noTime =
-    Test.Case(name = "a reader given no milliseconds reads nothing from the socket",
-              run = fn() =
-                  Test.equal(served(["GET / HTTP/1.1\r\n\r\n"],
-                                    StaysOpen,
-                                    fn(socket) =
-                                        readRequest(socket,
-                                                    String.toUtf8("GET"),
-                                                    defaultLimits,
-                                                    0)),
-                             Right(Left(Socket(Io.Timeout)))))
+    Test.Case(name = "a reader given no milliseconds reads nothing from the socket", run = fn() = {
+        let carried = String.toUtf8("GET");
+        Test.equal(served([String.drop(helloText, 3)],
+                          StaysOpen,
+                          fn(socket) =
+                              List.map([0, -1, 1000],
+                                       fn(ms) = readRequest(socket, carried, defaultLimits, ms))),
+                   Right([Left(Socket(Io.Timeout)),
+                          Left(Socket(Io.Timeout)),
+                          Right(#(hello, <<>>))]))
+    })
 
 // design §8
 let halfHead =
@@ -4145,6 +4166,36 @@ let sizedBody =
                                                          51,
                                                          1000)),
                              Right(Right(#(String.toUtf8(helloBody), <<>>)))))
+
+// design §8: a body's read given fewer than 1 millisecond reads nothing
+// from the socket: a body the carried bytes hold whole is answered, with
+// the bytes after it, and one they hold a part of is the socket's Timeout,
+// though the server has sent the rest, which a read given time then takes.
+let bodyInNoTime =
+    Test.Case(name = "a body's reader given no milliseconds reads nothing from the socket",
+              run = fn() = {
+                  let response = answered(sized("51"));
+                  let part = String.toUtf8(String.slice(helloBody, 0, 20));
+                  Test.equal(served([String.drop(helloBody, 20)],
+                                    StaysOpen,
+                                    fn(socket) =
+                                        [readResponseBody(socket,
+                                                          String.toUtf8(helloBody <> "GET"),
+                                                          response,
+                                                          51,
+                                                          0)]
+                                            <> List.map([0, -1, 1000],
+                                                        fn(ms) =
+                                                            readResponseBody(socket,
+                                                                             part,
+                                                                             response,
+                                                                             51,
+                                                                             ms))),
+                             Right([Right(#(String.toUtf8(helloBody), String.toUtf8("GET"))),
+                                    Left(Socket(Io.Timeout)),
+                                    Left(Socket(Io.Timeout)),
+                                    Right(#(String.toUtf8(helloBody), <<>>))]))
+              })
 
 // design §9
 let afterSizedBody =

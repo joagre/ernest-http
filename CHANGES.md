@@ -11,6 +11,7 @@ Each release's note, newest first, from the first release on. Between releases t
 The other changes, each where it is read:
 
 - `ern install` of the archive, and `make install` from a checkout, write the module's manual page where `man Ernest.Http` finds it, and `ern uninstall http` removes it: README, *Installing*.
+- `examples/fetch.ern` reads past each interim response of status 1xx to the final one, and words a body that is not JSON: its first comment.
 
 ## 0.1.0, 2026-12-06
 

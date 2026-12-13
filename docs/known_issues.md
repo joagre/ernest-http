@@ -12,6 +12,10 @@ The lines stand under headings by what meets them, and a new line goes in its fa
 
 - **No case holds that a head's reader parses each line at most three times.** `readHead` reads a line again only where the new bytes hold a line feed or reach the size at which a limit passes, so a client that sends a byte at a time does not cost a parse for each byte. A reader that parsed the line again at every read would pass every case, since no case can count the parses.
 
+## Writing
+
+- **No writer writes a response whose body runs to the connection's close.** Under headers that carry neither `Content-Length` nor `Transfer-Encoding`, `renderResponse` adds a `Content-Length`. A server streaming a body of unknown length to an HTTP/1.0 request, which RFC 9112, section 6.1 bars from the chunked coding, so has no way to frame it, though `readResponseBody` reads such a body.
+
 ## The repository's own tests and tools
 
 - **`tools/docs.ern` reads a table directly under a paragraph's line as the paragraph's text.** Ernest's `Markdown` begins a table only after a blank line or another block (report Appendix G.2), where GitHub draws one, so the table's words count toward the paragraph's 150 and, on a first reader's page, its last sentence's 35, and a path in it is reported at the paragraph's first line.

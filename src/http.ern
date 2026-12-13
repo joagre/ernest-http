@@ -23,8 +23,8 @@
 /// **A head.** A line ends in a line feed, with or without a carriage return
 /// before it. A request's method and target and a header's name are kept as
 /// written, and a header's value without the spaces and tabs around it. A head
-/// that passes its `Limits` is refused at the bytes that pass them, so that
-/// a reader holds no more of a head than the limits allow.
+/// that exceeds its `Limits` is refused at the first byte past them, so
+/// that a reader holds no more of a head than the limits allow.
 ///
 /// **The bytes after a head or a body.** A socket answers what has arrived,
 /// which may run past the head, into its body, or past the body, into a
@@ -32,16 +32,24 @@
 /// those bytes, and the next reader is given them as `carried`, which it
 /// reads before the socket.
 ///
+/// **A connection.** The library keeps none, and reads no `Connection`
+/// header: whether a connection carries another exchange is the program's.
+/// The writers add no header but `Content-Length`, so a client gives its
+/// own `Host`.
+///
 /// **Waiting.** The milliseconds a reader is given bound the whole head, or
 /// the whole body, and not each read from the socket, so that a client that
-/// sends a byte a second meets them.
+/// sends a byte a second meets them. A `Left` answers none of the bytes the
+/// read took, so the connection serves no further read, and a program
+/// closes it.
 ///
 /// **A body.** The head's headers frame it: the chunked coding, else
 /// `Content-Length`. Where they carry neither, a request has no body, and a
 /// response's runs to the connection's close, as it does where its last
 /// transfer coding is not chunked. A response of status 1xx, 204 or 304 has
-/// no body, whatever its headers. Nor has one to a `HEAD` request, which
-/// its reader cannot know: a client that sent `HEAD` reads no body.
+/// no body, whatever its headers. Nor has a response to a `HEAD` request.
+/// The reader cannot tell which request a response answers, so a client
+/// that sent `HEAD` reads no body.
 ///
 /// ## Examples
 ///
@@ -169,8 +177,8 @@ export type Response = Response(
     /// The headers, in their order.
     headers : List(Header))
 
-/// The most bytes a head may take: of any of its lines, the line ending
-/// among them, and of its header lines together, theirs among them.
+/// The most bytes a head may take: of any one of its lines, and of its
+/// header lines together. Both count the lines' endings.
 /// A program with no reason to choose its own passes `defaultLimits`.
 ///
 /// ### Examples
@@ -278,7 +286,7 @@ export type SocketError =
 ///
 /// A first line past `limits.line` bytes is `LineTooLong`. A header line past
 /// it, and header lines past `limits.headers` bytes together, are
-/// `HeadersTooLarge`. Each is found at the bytes that pass the limit, before
+/// `HeadersTooLarge`. Each is found at the first byte past the limit, before
 /// the line's end has come.
 ///
 /// ### Examples
@@ -729,8 +737,8 @@ fn isTarget(bytes : Bytes) : Bool =
 /// bound the whole head and not each read. `Socket(Timeout)` is the
 /// milliseconds passed before the head ended, and `Socket(Closed)` the
 /// connection closed before it. `Protocol(error)` is the head refused, as
-/// `parseRequest` refuses it, at the bytes that pass the limits, though no
-/// line feed comes after them. It never answers `Protocol(BodyTooLarge)`,
+/// `parseRequest` refuses it, at the first byte past the limits, though no
+/// line feed comes after it. It never answers `Protocol(BodyTooLarge)`,
 /// which a body's read alone finds.
 ///
 /// ### Examples
@@ -770,9 +778,10 @@ export fn readRequest(socket : Address(Tcp.SocketMsg),
 ///
 /// ### Examples
 ///
-/// A client that asks for a page and reads the response and its body, which
-/// may run to the connection's close. It runs under `Process.run`, whose
-/// process closes the socket as it ends, after a `Left` at any step too:
+/// A client that asks for a page and reads the final response, past each
+/// interim one, and its body, which may run to the connection's close. It
+/// runs under `Process.run`, whose process closes the socket as it ends,
+/// after a `Left` at any step too:
 ///
 /// ```ernest
 /// fn fetch() : Either(Http.SocketError, Bytes) = {
@@ -783,9 +792,15 @@ export fn readRequest(socket : Address(Tcp.SocketMsg),
 ///                      version = Http.http11,
 ///                      headers = [Http.Header(name = "Host", value = "example.com")]);
 ///     let _ <- Http.writeRequest(socket, request, <<>>, 5000);
-///     let #(response, carried) <- Http.readResponse(socket, <<>>, Http.defaultLimits, 10000);
+///     let #(response, carried) <- finalResponse(socket, <<>>);
 ///     let #(body, _) <- Http.readResponseBody(socket, carried, response, 1000000, 10000);
 ///     Right(body)
+/// }
+///
+/// fn finalResponse(socket : Address(Tcp.SocketMsg),
+///                  carried : Bytes) : Either(Http.SocketError, #(Http.Response, Bytes)) = {
+///     let #(response, carried) <- Http.readResponse(socket, carried, Http.defaultLimits, 10000);
+///     if response.status < 200 then finalResponse(socket, carried) else Right(#(response, carried))
 /// }
 ///
 /// Process.run(fetch)
@@ -908,11 +923,12 @@ fn received(read : (Int) -> Either(Io.Error, Bytes),
 ///
 /// The codings are `elements(request.headers, "Transfer-Encoding")`, each
 /// compared in any case of the letters `A` to `Z`. A coding with a
-/// parameter, `chunked;q=1`, is not `chunked`, and a header that names no
-/// coding is read as naming another last. A `Transfer-Encoding` value in
+/// parameter, `chunked;q=1`, is not `chunked`. A `Transfer-Encoding` that
+/// names no coding is read as one whose last coding is not `chunked`. A `Transfer-Encoding` value in
 /// which a quoted string does not end is `Protocol(Malformed)`. A chunk's
 /// size line is hexadecimal digits, then spaces and tabs, then the
-/// extensions after a `;`, the last two of which may be absent. A size line
+/// extensions after a `;`. The spaces and tabs and the extensions may be
+/// absent. A size line
 /// of another form, white space before the size among them, is
 /// `Protocol(Malformed)`, and so are a chunk's bytes not followed directly
 /// by a line's ending. A trailer is dropped whatever its form.
@@ -929,8 +945,8 @@ fn received(read : (Int) -> Either(Io.Error, Bytes),
 ///
 /// `limit` counts the body's bytes as they come, the chunks' sizes, their
 /// extensions and the trailers among them. A body past it is
-/// `Protocol(BodyTooLarge)`, found at the bytes that pass it, or at once
-/// where `Content-Length` or a chunk's size passes it. It answers neither
+/// `Protocol(BodyTooLarge)`, found at the first byte past it, or at once
+/// where `Content-Length` or a chunk's size exceeds it. It answers neither
 /// `Protocol(LineTooLong)` nor `Protocol(HeadersTooLarge)`, which a head's
 /// read alone finds.
 ///
@@ -1403,9 +1419,8 @@ export fn cookie(headers : List(Header), name : String) : Option(String) =
 /// with that authority and an empty path. An `OPTIONS` request's `*` is the
 /// path `*`. A target that begins with `/` is origin form, a path and a
 /// query with no scheme and no authority, and one that begins with `//` is
-/// such a path too. A target's path may begin `//`, and `Uri.toString`
-/// faults for such a reference. Any other target is absolute form, which
-/// has a scheme.
+/// such a path too. `Uri.toString` faults for a reference whose path
+/// begins `//`. Any other target is absolute form, which has a scheme.
 /// A target with a fragment is of no form.
 ///
 /// A path and a query, the whole of an origin form and what follows an
@@ -1418,8 +1433,9 @@ export fn cookie(headers : List(Header), name : String) : Option(String) =
 /// segment of the path it answers is never `None`, each `%` there
 /// beginning an encoding. A scheme and an authority are read as written,
 /// an IP literal's brackets among them. RFC 9112, section 3.2 has a
-/// server answer such a target with a 400 or a redirect, and `target`
-/// reads it instead.
+/// server answer a target that holds a character RFC 3986 writes in no
+/// path and no query with a 400 or a redirect, and `target` reads it
+/// instead.
 ///
 /// Whether the scheme, the authority and the `Host` header fit the server is
 /// the server's to decide, and `Uri.parseAuthority` reads a `Host` header's
@@ -1583,9 +1599,9 @@ fn encoding(char : Char) : Option(#(Char, Char)) =
 /// something outside `root`.
 ///
 /// It reads `target`'s path, whatever the target's scheme and authority. An
-/// empty path is `/` where the target has a scheme, but in an `OPTIONS`
-/// request, whose empty path stays empty, as RFC 9110, section 4.2.3 has
-/// it. A path that does not begin with `/` is `None`, a `CONNECT` request's
+/// empty path is `/` where the target has a scheme, except in an
+/// `OPTIONS` request, whose empty path stays empty, as RFC 9110, section
+/// 4.2.3 has it. A path that does not begin with `/` is `None`, a `CONNECT` request's
 /// and an `OPTIONS` request's `*` among them. The path is parted at `/`
 /// while still encoded, its empty segments dropped, and each segment is
 /// decoded as `Uri.percentDecode` decodes it. A segment whose octets hold a
@@ -1670,10 +1686,11 @@ fn decodedSegments(encoded : List(String), acc : List(String)) : Option(List(Str
 /// phrase for it. Where the headers carry neither `Content-Length` nor
 /// `Transfer-Encoding`, and the status is no 1xx, 204 or 304, a
 /// `Content-Length` of the body's size is written after them (RFC 9110,
-/// section 8.6). A header's value is written as given. The writer knows no
-/// request. A response to `HEAD` is given an empty body and, among its
-/// headers, the `Content-Length` a `GET` would get, which the writer would
-/// otherwise write as 0 (RFC 9110, section 9.3.2).
+/// section 8.6). A header's value is written as given. The writer cannot
+/// tell which request a response answers. So a program gives a response to
+/// `HEAD` an empty body, and among its headers the `Content-Length` a `GET`
+/// would get, since the writer would write 0 for the empty body (RFC 9110,
+/// section 9.3.2).
 ///
 /// ### Errors
 ///
@@ -1754,8 +1771,8 @@ fn isBodiless(status : Int) : Bool =
 ///
 /// A request's framing is refused also where its
 /// `Transfer-Encoding` does not name `chunked` last, which leaves its body
-/// no end, and it is read from the headers given, before a `Content-Length`
-/// is added.
+/// no end. The framing is read from the headers as given, without the
+/// `Content-Length` the writer may add.
 ///
 /// ### Examples
 ///
@@ -1938,6 +1955,10 @@ export fn chunk(bytes : Bytes) : Bytes =
 /// header's value holds a carriage return, a line feed or U+0000, text
 /// another party may have sent, and nothing is written.
 ///
+/// The milliseconds bound the wait `Tcp.write` makes, and the host takes a
+/// write whole, whatever its size. So a write to an end that reads nothing
+/// may answer `Right(Unit)` at once, the host holding its bytes.
+///
 /// ### Errors
 ///
 /// Faults where `renderRequest` faults for another reason, with its cause,
@@ -1981,7 +2002,7 @@ export fn writeRequest(socket : Address(Tcp.SocketMsg),
 ///
 /// A `Left` is `Socket(error)`, or `Protocol(Malformed)` for a header's value
 /// that holds a carriage return, a line feed or U+0000, as `writeRequest`
-/// answers it.
+/// answers it. The milliseconds bound the wait as `writeRequest` says.
 ///
 /// ### Errors
 ///
@@ -2025,7 +2046,9 @@ export fn writeResponse(socket : Address(Tcp.SocketMsg),
 ///
 /// A `Left` is `Socket(error)`, as `writeRequest` answers it. The chunks
 /// follow a head that names `Transfer-Encoding: chunked`, written with an
-/// empty body.
+/// empty body. A server writes them only in answer to a request of HTTP/1.1
+/// or later, as RFC 9112, section 6.1 has it: the writers cannot tell which
+/// request a response answers.
 ///
 /// ### Examples
 ///
@@ -2049,9 +2072,9 @@ export fn writeChunk(socket : Address(Tcp.SocketMsg),
                      ms : Int) : Either(SocketError, Unit) =
     writeBody(socket, chunk(bytes), ms)
 
-/// Writes `bytes` to `socket` as they are, within `ms` milliseconds: any
-/// later piece of a body whose head, with its first piece, `writeRequest`
-/// or `writeResponse` wrote.
+/// Writes `bytes` to `socket` as they are, within `ms` milliseconds. They
+/// are a later piece of a body whose head and first piece `writeRequest` or
+/// `writeResponse` wrote.
 ///
 /// The head's `Content-Length` counts every piece, and `writeBody` counts
 /// nothing: the pieces are the caller's to make agree with it.
@@ -2082,9 +2105,9 @@ export fn writeBody(socket : Address(Tcp.SocketMsg),
                     ms : Int) : Either(SocketError, Unit) =
     Either.mapLeft(Tcp.write(socket, bytes, ms), Socket)
 
-/// The phrase IANA's registry of HTTP status codes gives `status`, `Not
-/// Found` for 404, RFC 9110's among them; `""` for a status the registry
-/// does not assign.
+/// The phrase IANA's registry of HTTP status codes gives `status`, such as
+/// `Not Found` for 404, or `""` for a status the registry does not assign.
+/// RFC 9110's phrases are among the registry's.
 ///
 /// 306 and 418, which the registry keeps as unused, have none, and neither
 /// do 104, which it assigns for a time, and 510, which it has made obsolete.

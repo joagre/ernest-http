@@ -38,9 +38,10 @@
 //   socket is then written and read as any other, as is one a listener of
 //   `Tcp.listenTls` accepts (report Appendix E.18).
 // - The request is written by `Http.writeRequest`, the response's head is
-//   read by `Http.readResponse`, and its body by `Http.readResponseBody`
-//   from the bytes the head's read took past the head, the chunked coding
-//   decoded (`docs/design.md`, §8, §9, §11).
+//   read by `Http.readResponse`, again past each interim response of status
+//   1xx, and its body by `Http.readResponseBody` from the bytes the head's
+//   read took past the head, the chunked coding decoded (`docs/design.md`,
+//   §8, §9, §11).
 // - The server writes a head that names `Transfer-Encoding: chunked` by
 //   `Http.writeResponse` with an empty body, then each chunk by
 //   `Http.writeChunk`, and the last chunk by `Http.writeChunk` of no bytes
@@ -205,12 +206,21 @@ fn fetch(url : String, caFile : Option(Path)) : Either(String, #(Http.Response, 
         Either.mapLeft(Http.writeRequest(socket, request, <<>>, 10000),
                        fn(error) = "cannot send the request: " <> socketErrorText(error));
     let #(response, carried) <-
-        Either.mapLeft(Http.readResponse(socket, <<>>, Http.defaultLimits, 10000),
+        Either.mapLeft(finalResponse(socket, <<>>),
                        fn(error) = "cannot read the response's head: " <> socketErrorText(error));
     let #(body, _) <-
         Either.mapLeft(Http.readResponseBody(socket, carried, response, bodyLimit, 30000),
                        fn(error) = "cannot read the response's body: " <> socketErrorText(error));
     Right(#(response, body))
+}
+
+// The final response's head and the bytes read after it, past each interim
+// response of status 1xx a server may send before it, each head read from
+// the bytes the read before took past its own (`docs/design.md`, §8).
+fn finalResponse(socket : Address(Tcp.SocketMsg),
+                 carried : Bytes) : Either(Http.SocketError, #(Http.Response, Bytes)) = {
+    let #(response, carried) <- Http.readResponse(socket, carried, Http.defaultLimits, 10000);
+    if response.status < 200 then finalResponse(socket, carried) else Right(#(response, carried))
 }
 
 // The most bytes of the response's body.
@@ -308,7 +318,8 @@ fn summary(response : Http.Response, body : Bytes) : List(String) = {
 fn bodyShape(body : Bytes) : Either(String, List(String)) = {
     let text <- Either.fromOption(String.fromUtf8(body), "the body is not UTF-8 text");
     let value <-
-        Either.mapLeft(Json.parse(text), fn(error) = "the body is not JSON: " <> Io.show(error));
+        Either.mapLeft(Json.parse(text),
+                       fn(error) = "the body is not JSON: " <> jsonErrorText(error));
     Right(shape(value))
 }
 
@@ -368,11 +379,11 @@ fn counted(count : Int, noun : String) : String = {
 // Errors
 //
 
-// Why the connection over TLS was not made: the file of certificates, which
-// `connectTls` reads before it dials, that cannot be read or holds no
-// certificate, which it answers as `Other`, the file's name and what is
-// wrong, `ca.pem: NotFound`, or what the dial or the handshake met (report
-// Appendix E.18).
+// Why the connection over TLS was not made. `connectTls` reads the file of
+// certificates before it dials. Where the file cannot be read or holds no
+// certificate, it answers `Other` with the file's name and what is wrong,
+// `ca.pem: NotFound`. Otherwise the error is what the dial or the handshake
+// met (report Appendix E.18).
 fn connectErrorText(error : Io.Error, target : Target, caFile : Path) : String =
     match error {
         Io.Other(text) when String.startsWith(text, "\{caFile}: ") ->
@@ -386,6 +397,34 @@ fn dialErrorText(error : Io.Error, target : Target) : String = {
     let errorText = errorText(error);
     "cannot connect to \{target.authority}: \{errorText}"
 }
+
+// Why a text holds no JSON value, in words. It stands in for a function
+// `Json` lacks, which would word its `Error`.
+fn jsonErrorText(error : Json.Error) : String =
+    match error {
+        Json.UnexpectedEnd ->
+            "the text ends before a whole value"
+      | Json.UnexpectedByte(=byte, =at) -> {
+            let shown = byteText(byte);
+            "an unexpected \{shown} at line \{at.line}, column \{at.column}"
+        }
+      | Json.UnexpectedSequence(=text, =at) -> {
+            let shown = Io.show(text);
+            "an unexpected \{shown} at line \{at.line}, column \{at.column}"
+        }
+      | Json.RepeatedMember(=name) -> {
+            let shown = Io.show(name);
+            "the member \{shown} is named twice"
+        }
+    }
+
+// A byte as the character it begins where that is printable ASCII, `'<'`,
+// and otherwise as its decimal value, `byte 200`.
+fn byteText(byte : Int) : String =
+    match Char.fromCodePoint(byte) {
+        Some(char) when byte >= 32 && byte <= 126 -> Io.show(char)
+      | _ -> "byte \{byte}"
+    }
 
 fn socketErrorText(error : Http.SocketError) : String =
     match error {

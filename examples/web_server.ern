@@ -7,11 +7,11 @@
 // Called with no argument, it listens on 127.0.0.1:8080 and serves until it
 // is stopped, for a person to visit from a second terminal.
 //
-// Called with a path, it runs itself: the server listens on the loopback,
-// on a port the system gives, and a client of its own visits it once
-// without a cookie and twice with the one the first response set, writes a
-// line to the file named for each visit, the status, its phrase and the
-// body, and the program ends.
+// Called with a path, it runs itself. The server listens on the loopback,
+// on a port the system gives. A client of its own visits it once without a
+// cookie, and twice with the one the first response set. For each visit it
+// writes a line to the named file, the status, its phrase and the body, and
+// then the program ends.
 //
 // A failure is a line on standard error and the status 1. Run with other
 // arguments, it says how it is called and ends with status 2.

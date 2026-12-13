@@ -2,9 +2,9 @@
 
 *The Importance of Being Ernest, a Trivial Comedy for Serious People*
 
-Http is a library for [Ernest](https://ernest-lang.org) of HTTP/1.1's messages as RFC 9112 writes them, for a server or a client over `Tcp`. It reads a request's or a response's head, from bytes or from a socket, and the body after it, and it writes a head and a body. Beside them it reads a request's target and its cookies, and has RFC 9110's dates and status phrases. It is the package `http`, whose one module is `Http`. An Erlang module of its own, `http_head`, reads the heads, and the package's archive carries it compiled.
+Http is a library for [Ernest](https://ernest-lang.org) of HTTP/1.1's messages as RFC 9112 writes them, for a server or a client over `Tcp`. It reads a request's or a response's head, from bytes or from a socket, and the body after it, and it writes a head and a body. Beside them it reads a request's target and its cookies, and has RFC 9110's dates and status phrases. It is the package `http`, whose one module is `Http`. An Erlang module of its own, `http_head`, reads the heads. The package's archive carries it compiled, and its source is `erl/http/src/http_head.erl` in this repository.
 
-A client's exchange, from [`examples/web_server.ern`](examples/web_server.ern): the request written, then the response's head and its body read, the body from the bytes the head's read took past the head.
+A client's exchange, from [`examples/web_server.ern`](examples/web_server.ern): it writes the request, then reads the response's head and its body. The head's read may take bytes past the head, and the body's read begins with them.
 
 ```ernest
 fn exchange(socket : Address(Tcp.SocketMsg),
@@ -28,7 +28,7 @@ Begin with the module's page, which `man Ernest.Http` shows once the package is 
 
 ## Installing
 
-Each release's archive, `http-<version>.tar.gz`, stands with its checksum on the repository's [releases page](https://github.com/joagre/ernest-http/releases). `sha256sum -c http-<version>.tar.gz.sha256` checks it. `ern install http-<version>.tar.gz` enters the package into the installation of Ernest, so that a program built where there is no `package.conf` finds `Http`, as the programs of `examples/` do. `ern uninstall http` takes it out. A program with a `package.conf` names the package among its `packages` instead, by its name, version, URL and digest, the first word of the archive's `.sha256`, and `ern unpack` puts it under `lib/` (report §11.9):
+Each release's archive, `http-<version>.tar.gz`, stands with its checksum on the repository's [releases page](https://github.com/joagre/ernest-http/releases). `sha256sum -c http-<version>.tar.gz.sha256` checks it. `ern install http-<version>.tar.gz` enters the package into the installation of Ernest, so that a program built where there is no `package.conf` finds `Http`, as the programs of `examples/` do. `ern uninstall http` takes it out. A program with a `package.conf` names the package among its `packages` instead, by its name, version, URL and digest, the first word of the archive's `.sha256`. `ern unpack` downloads nothing: once the archive stands at `lib/http-<version>.tar.gz`, it unpacks it there (report §11.9). The manifest reads:
 
 ```json
 {
@@ -69,9 +69,7 @@ make install    # builds, then enters the library and its manual pages into the 
 make uninstall  # takes the library and its pages out of that installation, by ern uninstall
 ```
 
-A package the program loads is an entry of `package.conf`, its name, version, URL and digest, as the report's §11.9 says. `make lib` runs `ern unpack`, which unpacks each package from its archive under `lib/`, `lib/<package>-<version>.tar.gz`, and says which archive to download where one is not there. It then builds the package's own Erlang, `erl/http/`, by its own `make`, which compiles `http_head` with `erlc`. `make` builds each package before the program.
-
-Everything the program loads beyond the standard library and Ernest's own libraries is a package under `lib/` or the package's own Erlang under `erl/http/`. `--libs-dir erl` puts its `ebin` on the load path of the tests and the examples.
+Http loads nothing beyond Ernest's own libraries and its own Erlang, `erl/http/`, so its `package.conf` names no package. `make lib` runs `ern unpack`, which finds nothing to unpack, and then builds `erl/http/` by its own `make`, which compiles `http_head` with `erlc`. `--libs-dir erl` puts its `ebin` on the load path of the tests and the examples.
 
 `make examples` runs each program of `examples/` with one argument, `build/examples/<program>` followed by the Makefile's `EXAMPLE_SUFFIX`, the path it writes. By hand, once `make examples` has built it, a program runs from the checkout's top as `ern run --load-path build --libs-dir erl examples/build/<program>.erc` and its arguments. Once `make install` has entered the package into the installation, it runs from `examples/` as its opening comment says.
 

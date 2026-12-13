@@ -6,20 +6,11 @@ Read *Where we are* first, then the milestones to come, in order; the table of m
 
 ## Where we are
 
-Begun from `ernest-template` at `v0.12.5` and brought to `v0.14.0`, with the library `Http` as Ernest 0.12.0 shipped it, which Ernest 0.13.0 drops; this repository holds it as the package `http`, its design, its shim under `erl/http/` and its tests its own. Its last release is 0.1.0, 2026-12-06, on Ernest 0.13.0, whose archive and checksum stand on the repository's releases page for ernest-httpd's manifest to name. The code now builds on Ernest 0.14.0, the floor `package.conf` names, and Milestone 2 releases it, before ernest-httpd moves to 0.14.0.
-
-## Milestone 2: Http 0.2.0 on Ernest 0.14.0
-
-Issue #1, with Ernest's comment on it, and Ernest's note under 0.14.0 are the whole list.
-
-1. Done: the template's v0.14.0, and the code, the design and the README on Ernest 0.14.0.
-2. Done: the release's review, K alone, on the stronger documents model once at the user's word, each finding fixed, carried or dropped.
-3. Done: the round, K again over what the review's fixes wrote, on the coding model, each point fixed; and the template's v0.14.1.
-4. Done: the note, `VERSION` 0.2.0, the signed tag `v0.2.0` and its archive.
-5. Ernest's session installs the archive and runs both examples; the push and the release on GitHub wait for the user's word, and issue #1 then closes.
+Begun from `ernest-template` at `v0.12.5` and brought to `v0.14.1`, with the library `Http` as Ernest 0.12.0 shipped it, which Ernest 0.13.0 drops; this repository holds it as the package `http`, its design, its shim under `erl/http/` and its tests its own. Its last release is 0.2.0, 2026-12-13, on Ernest 0.14.0, the floor `package.conf` names, whose archive and checksum stand on the repository's releases page for ernest-httpd's manifest to name. No milestone is open.
 
 ## Milestones
 
 | | What | Done | Where its reasons are |
 |---|---|---|---|
 | Milestone 1 | the package `http` and its first release, 0.1.0, its archive installed and both examples run from it by Ernest's session | 2026-12-06 | *On the published Ernest 0.13.0*, *The release's review*, *The release's round*, *The module's `since`* |
+| Milestone 2 | Http 0.2.0 on Ernest 0.14.0 and the template's v0.14.1, its archive installed and both examples run from it by Ernest's session, and issue #1 closed | 2026-12-13 | *On Ernest 0.14.0*, *The template's v0.13.14 to v0.14.0*, *Four lines answered by Ernest 0.14.0*, *The release 0.2.0's review*, *The release 0.2.0's round*, *The template's v0.14.1* |

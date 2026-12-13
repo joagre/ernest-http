@@ -153,3 +153,7 @@ K4: `writeChunk` says that chunks answer only a request of HTTP/1.1 or later. Th
 ## The template's v0.14.1
 
 *2026-12-13.* The template's v0.14.1 answers joagre/ernest-template#37, which this release's review filed. Its Makefile and `docs/build.md` are taken whole, the README takes five of its sentences and drops its paragraph on how `make test` reads the project's history, and `assets/README.md` its sentence. The archive and the installation leave out `assets/social.png`.
+
+## The template's v0.14.2
+
+*2026-12-13.* The template's v0.14.2 answers three issues from the other copies' cold readers, joagre/ernest-template#38 to #40. Its Makefile and `docs/build.md` are taken whole, the Makefile's variables kept. The README takes its sentences in *Building* and *The documents*: Ernest's release and git said in two sentences, the sentence on an `ern` reached by its name gone, `make test`'s line saying what a user runs it for, `make release`'s line saying it runs `make test` first, and `make clean`'s sentence split. The README has no `make run` line, being a library's, and its sentence on `test/` keeps "program", as it wrote. Taken after 0.2.0's release, at the user's word, so the next release's first step finds it done.

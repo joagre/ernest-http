@@ -161,3 +161,7 @@ K4: `writeChunk` says that chunks answer only a request of HTTP/1.1 or later. Th
 ## The template's v0.14.3
 
 *2026-12-13.* The template's v0.14.3 answers joagre/ernest-template#41, which Http 0.2.0 showed too: the round's fixes, `ba13d5d`, reached the tag with no reader having read them. `docs/release.md` is taken whole. Its round now runs after the note and the release's commit, reads the note beside what K reads, and is followed by a second round over the first round's fixes alone. A third round runs only on the user's word, and the tag stands on the commit of the last round's fixes. Http's next release follows it.
+
+## The template's v0.14.4
+
+*2026-12-15.* The template's v0.14.4 takes Ernest's rule for a patch into `docs/release.md`'s *The readers*: K reads only the diff of what it reads since the last release's tag, and C, where it runs, only each part of its area where the patch added a process, a protocol or a table of state. The file is taken whole, the copy having added no step to it.

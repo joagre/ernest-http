@@ -165,3 +165,7 @@ K4: `writeChunk` says that chunks answer only a request of HTTP/1.1 or later. Th
 ## The template's v0.14.4
 
 *2026-12-15.* The template's v0.14.4 takes Ernest's rule for a patch into `docs/release.md`'s *The readers*: K reads only the diff of what it reads since the last release's tag, and C, where it runs, only each part of its area where the patch added a process, a protocol or a table of state. The file is taken whole, the copy having added no step to it.
+
+## The template's v0.14.5
+
+*2026-12-19.* The template's v0.14.5 answers joagre/ernest-template#43, from ernest-httpd's cold reader. In a checkout, `make install` refuses where git does not answer, before it installs anything. It had left out documents and exited 0, and a library's install would have staged no `src/`. `make test` and `make release` refuse first where `tools/` or `.git` does not stand, as in GitHub's source download, and `make release` refuses first where `sha256sum` is not found. The Makefile's comments and `docs/build.md` no longer say that `make release` runs `make doc`. The Makefile is taken with its variables kept, and `docs/build.md` whole. The README's *Building* takes the template's sentence on what needs git in a checkout. Taken before the next release, at the user's word, as v0.14.2 was.

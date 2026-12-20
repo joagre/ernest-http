@@ -4,6 +4,8 @@
 
 Http is a library for [Ernest](https://ernest-lang.org) of HTTP/1.1's messages as RFC 9112 writes them, for a server or a client over `Tcp`. It reads a request's or a response's head, from bytes or from a socket, and the body after it, and it writes a head and a body. Beside them it reads a request's target and its cookies, and has RFC 9110's dates and status phrases. It is the package `http`, whose one module is `Http`. An Erlang module of its own, `http_head`, reads the heads. The package's archive carries it compiled, and its source is `erl/http/src/http_head.erl` in this repository.
 
+The module pages stand at [ernest-lang.org/projects/ernest-http/](https://ernest-lang.org/projects/ernest-http/).
+
 A client's exchange, from [`examples/web_server.ern`](examples/web_server.ern): it writes the request, then reads the response's head and its body. The head's read may take bytes past the head, and the body's read begins with them. Its own server sends no interim response of status 1xx, and `readResponse`'s example on the module's page reads past one.
 
 ```ernest

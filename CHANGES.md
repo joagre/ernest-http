@@ -12,9 +12,10 @@ Http brought to Ernest 0.15.0, its module unchanged from 0.2.0, with a checkout 
 
 The other changes, each where it is read:
 
-- A dependent can link a checkout as `lib/http` in place of the archive, since `make lib` lays `http_head` out in a top `ebin/`, and `make clean` removes that `ebin/`: README, *Building*; §2.
+- A dependent can link a checkout as `lib/http` in place of the archive, since `make lib` lays `http_head` out in a top `ebin/`, which `make clean` removes: README, *Building*; §2.
 - `make install` from a checkout needs git, and where git does not list the files it tracks it refuses before it installs anything: README, *Building*.
-- `examples/fetch.ern` words a body `Json.parse` cannot read by `Json.errorText`, ``fetch: cannot read the body as JSON: unexpected `<` at line 1, column 1``, where it used words of its own: the example's first comment.
+- `make install` from a checkout installs `LICENSE` with the package: README, *Building*.
+- `examples/fetch.ern` words a body `Json.parse` cannot read by `Json.errorText`, ``fetch: cannot read the body as JSON: unexpected `<` at line 1, column 1``, where it used words of its own: its `bodyShape`.
 
 ## 0.2.0, 2026-12-13
 

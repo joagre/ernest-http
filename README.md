@@ -62,13 +62,13 @@ make examples   # each program of examples/ built and run, what it writes under 
 make doc        # the module pages under build/doc/, and the manual pages under build/man/man3/
 make release    # make test, then the archive, build/http-<version>.tar.gz, and its checksum beside it;
                 # needs a released ern, and every file it carries committed
-make install    # builds, then enters the library and its manual pages into the installation of the ern that runs, by ern install
+make install    # builds, then enters the library, its manual pages and its LICENSE into the installation of the ern that runs, by ern install
 make uninstall  # takes the library and its pages out of that installation, by ern uninstall
 ```
 
-Http loads nothing beyond Ernest's own libraries and its own Erlang, `erl/http/`, so its `package.conf` names no package. `make lib` runs `ern unpack`, which finds nothing to unpack, and then builds `erl/http/` by its own `make`, which compiles `http_head` with `erlc`. It then lays `http_head` out in `ebin/` at the checkout's top, as the archive holds it. `--libs-dir erl` puts `erl/http/ebin/` on the load path of the tests and the examples.
+Http loads nothing beyond Ernest's own libraries and its own Erlang, `erl/http/`, so its `package.conf` names no package. `make lib` runs `ern unpack`, which finds nothing to unpack, and then builds `erl/http/` by its own `make`, which compiles `http_head` with `erlc`. It then lays `http_head` out in `ebin/` at the checkout's top, where the archive holds it. `--libs-dir erl` puts `erl/http/ebin/` on the load path of the tests and the examples.
 
-A dependent can use a checkout in place of the archive, once `make lib` has run there. It links the checkout as `lib/http`. Its manifest's entry names `http` at the checkout's `VERSION`, with no `url` and no `sha256`, which only `ern unpack` reads (the guide's §9.6). The dependent's build writes Http's modules into the checkout's `build/`. Before `make lib`, its first call into `http_head` faults, `no module http_head on the load path`, and after the checkout's `make clean` its run finds no `Http`.
+A dependent can use a checkout in place of the archive, once `make lib` has run there. It links the checkout as `lib/http`. Its manifest's entry names `http` at the checkout's `VERSION`, and needs no `url` and no `sha256`. Only `ern unpack` reads them, and it passes over a package that stands at its entry's version (the guide's §9.6). The dependent's build writes Http's modules into the checkout's `build/`. Before `make lib`, a call of `Http` that reads a head, as `parseRequest` does, faults with `no module http_head on the load path`. After the checkout's `make clean`, the dependent's run finds no `Http`, and once built again it faults as before `make lib`.
 
 `make examples` runs each program of `examples/` with one argument, the path it writes. That path is `build/examples/<program>` followed by the Makefile's `EXAMPLE_SUFFIX`. By hand, once `make examples` has built it, a program runs from the checkout's top as `ern run --load-path build --libs-dir erl examples/build/<program>.erc` and its arguments. Once `make install` has entered the package into the installation, it runs from `examples/` as its opening comment says.
 

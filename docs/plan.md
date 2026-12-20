@@ -13,7 +13,7 @@ Begun from `ernest-template` at `v0.12.5` and brought to `v0.15.1`, with the lib
 1. Done: the rise to Ernest 0.15.0, and the template's v0.15.0 and v0.15.1.
 2. Done: the release's review, K alone over the diff since `v0.2.0`, scoped as a patch at the user's word, each finding fixed, carried or dropped.
 3. Done: the note and `VERSION` 0.3.0.
-4. The round, K again over what the review's fixes and the note wrote; then the signed tag `v0.3.0` and its archive.
+4. Done: the round, K again over what the review's fixes and the note wrote, and a second round over the first round's fixes, each point fixed; the signed tag `v0.3.0` and its archive.
 5. Ernest's session installs the archive and runs both examples; the push and the release on GitHub wait for the user's word.
 
 ## Milestones

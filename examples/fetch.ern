@@ -9,8 +9,8 @@
 // Called with a URL and a file of certificates, it is a command-line tool:
 // it fetches the URL, over TLS for an `https://` URL, the server's
 // certificate checked against the certificates in the file, and prints the
-// report to standard output. A body that is not JSON is a failure, after
-// the status, the content type and the size.
+// report to standard output. A body `Json.parse` cannot read is a failure,
+// after the status, the content type and the size.
 //
 // Called with a path, it runs itself: the URL is a server's of its own,
 // which listens on the loopback, on a port the system gives, serves one
@@ -101,8 +101,8 @@ fn fail(cause : String) : Unit = {
 }
 
 // The URL fetched and its report printed: the status, the content type and
-// the size, then the body's shape, or the failure where the body is not
-// JSON.
+// the size, then the body's shape, or the failure where `Json.parse` cannot
+// read the body.
 fn fetchAndPrint(url : String, caFile : Path) : Unit =
     match fetchApart(url, Some(caFile)) {
         Right(#(response, body)) -> {
@@ -307,7 +307,7 @@ fn hostHeader(host : String, port : Option(Int)) : String = {
 //
 
 // The status, the content type and the size, then the body's shape, or the
-// failure where the body is not JSON.
+// failure where `Json.parse` cannot read the body.
 fn report(response : Http.Response, body : Bytes) : Either(String, List(String)) = {
     let described <- bodyShape(body);
     Right(summary(response, body) <> described)
@@ -321,13 +321,13 @@ fn summary(response : Http.Response, body : Bytes) : List(String) = {
      "body: " <> counted(Bytes.size(body), "byte")]
 }
 
-// The shape of the JSON value the body holds, or the failure where it holds
-// none.
+// The shape of the JSON value the body holds, or the failure where
+// `Json.parse` cannot read it.
 fn bodyShape(body : Bytes) : Either(String, List(String)) = {
     let text <- Either.fromOption(String.fromUtf8(body), "the body is not UTF-8 text");
     let value <-
         Either.mapLeft(Json.parse(text),
-                       fn(error) = "the body is not JSON: " <> Json.errorText(error));
+                       fn(error) = "cannot read the body as JSON: " <> Json.errorText(error));
     Right(shape(value))
 }
 

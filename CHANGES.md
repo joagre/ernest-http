@@ -5,10 +5,10 @@ Each release's note, newest first, from the first release on. Between releases t
 ## 0.3.0, unreleased
 
 - Ernest is installed anew, `ern 0.15.0`, the release `package.conf` names, and the program changes as Ernest's own notes say, its `CHANGES.md` under `share/doc/ernest/`: README, *Building*.
-- A checkout linked under a dependent's `lib/` loads `http_head`, which `make lib` lays out in `ebin/` at the checkout's top and `make clean` removes: README, *Building*.
+- A dependent can link a checkout as `lib/http` in place of the archive, since `make lib` lays `http_head` out in `ebin/` at the checkout's top, which `make clean` removes: README, *Building*.
 - The archive's `http_head.beam` names no path of the checkout that built it and carries no debug information, where 0.2.0's named its releaser's.
 - `make install` from a checkout refuses where git does not list the files it tracks, before it installs anything, and enters `LICENSE` with the package: README, *Building*.
-- `examples/fetch.ern` words a body that is not JSON by `Json.errorText`, as ``unexpected `<` at line 1, column 1``, where it wrote its own words.
+- `examples/fetch.ern` words a body `Json.parse` cannot read by `Json.errorText`, ``cannot read the body as JSON: unexpected `<` at line 1, column 1``, where it wrote its own words and called the body not JSON: its first comment.
 
 ## 0.2.0, 2026-12-13
 

@@ -2,10 +2,17 @@
 
 Each release's note, newest first, from the first release on. Between releases the next release's section stands first, headed `## x.y.z, unreleased`, and each change writes its lines there in its commit; the release step dates the heading before its tag and copies the section to the release on GitHub, so that the note is written once (`docs/release.md`). In the repository, `docs/release.md` says what a section holds.
 
-## 0.3.0, unreleased
+## 0.3.0, 2026-12-20
+
+Http brought to Ernest 0.15.0, its module as 0.2.0 had it, with a checkout that can stand in for the archive under a dependent's `lib/`.
+
+**Moving from 0.2.0.** What a program of it changes:
 
 - Ernest is installed anew, `ern 0.15.0`, the release `package.conf` names, and the program changes as Ernest's own notes say, its `CHANGES.md` under `share/doc/ernest/`: README, *Building*.
-- A dependent can link a checkout as `lib/http` in place of the archive, since `make lib` lays `http_head` out in `ebin/` at the checkout's top, which `make clean` removes: README, *Building*.
+
+The other changes, each where it is read:
+
+- A dependent can link a checkout as `lib/http` in place of the archive, since `make lib` lays `http_head` out in `ebin/` at the checkout's top, which `make clean` removes: §2; README, *Building*.
 - The archive's `http_head.beam` names no path of the checkout that built it and carries no debug information, where 0.2.0's named its releaser's.
 - `make install` from a checkout refuses where git does not list the files it tracks, before it installs anything, and enters `LICENSE` with the package: README, *Building*.
 - `examples/fetch.ern` words a body `Json.parse` cannot read by `Json.errorText`, ``cannot read the body as JSON: unexpected `<` at line 1, column 1``, where it wrote its own words and called the body not JSON: its first comment.

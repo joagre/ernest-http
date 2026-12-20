@@ -6,7 +6,15 @@ Read *Where we are* first, then the milestones to come, in order; the table of m
 
 ## Where we are
 
-Begun from `ernest-template` at `v0.12.5` and brought to `v0.15.1`, with the library `Http` as Ernest 0.12.0 shipped it, which Ernest 0.13.0 drops; this repository holds it as the package `http`, its design, its shim under `erl/http/` and its tests its own. Its last release is 0.2.0, 2026-12-13, on Ernest 0.14.0, whose archive and checksum stand on the repository's releases page for ernest-httpd's manifest to name. The floor `package.conf` names has since risen to Ernest 0.15.0. No milestone is open.
+Begun from `ernest-template` at `v0.12.5` and brought to `v0.15.1`, with the library `Http` as Ernest 0.12.0 shipped it, which Ernest 0.13.0 drops; this repository holds it as the package `http`, its design, its shim under `erl/http/` and its tests its own. Its last release is 0.2.0, 2026-12-13, on Ernest 0.14.0, whose archive and checksum stand on the repository's releases page for ernest-httpd's manifest to name. The floor `package.conf` names has since risen to Ernest 0.15.0, and Milestone 3 releases it.
+
+## Milestone 3: Http 0.3.0 on Ernest 0.15.0
+
+1. Done: the rise to Ernest 0.15.0, and the template's v0.15.0 and v0.15.1.
+2. Done: the release's review, K alone over the diff since `v0.2.0`, scoped as a patch at the user's word, each finding fixed, carried or dropped.
+3. Done: the note and `VERSION` 0.3.0.
+4. The round, K again over what the review's fixes and the note wrote; then the signed tag `v0.3.0` and its archive.
+5. Ernest's session installs the archive and runs both examples; the push and the release on GitHub wait for the user's word.
 
 ## Milestones
 

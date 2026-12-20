@@ -4,7 +4,7 @@ Each release's note, newest first, from the first release on. Between releases t
 
 ## 0.3.0, 2026-12-20
 
-Http brought to Ernest 0.15.0, its module as 0.2.0 had it, with a checkout that can stand in for the archive under a dependent's `lib/`.
+Http brought to Ernest 0.15.0, its module unchanged from 0.2.0, with a checkout that can stand in for the archive under a dependent's `lib/`, and an archive whose `http_head.beam` names no path of the machine that built it and carries no debug information.
 
 **Moving from 0.2.0.** What a program of it changes:
 
@@ -12,10 +12,9 @@ Http brought to Ernest 0.15.0, its module as 0.2.0 had it, with a checkout that 
 
 The other changes, each where it is read:
 
-- A dependent can link a checkout as `lib/http` in place of the archive, since `make lib` lays `http_head` out in `ebin/` at the checkout's top, which `make clean` removes: §2; README, *Building*.
-- The archive's `http_head.beam` names no path of the checkout that built it and carries no debug information, where 0.2.0's named its releaser's.
-- `make install` from a checkout refuses where git does not list the files it tracks, before it installs anything, and enters `LICENSE` with the package: README, *Building*.
-- `examples/fetch.ern` words a body `Json.parse` cannot read by `Json.errorText`, ``cannot read the body as JSON: unexpected `<` at line 1, column 1``, where it wrote its own words and called the body not JSON: its first comment.
+- A dependent can link a checkout as `lib/http` in place of the archive, since `make lib` lays `http_head` out in a top `ebin/`, and `make clean` removes that `ebin/`: README, *Building*; §2.
+- `make install` from a checkout needs git, and where git does not list the files it tracks it refuses before it installs anything: README, *Building*.
+- `examples/fetch.ern` words a body `Json.parse` cannot read by `Json.errorText`, ``fetch: cannot read the body as JSON: unexpected `<` at line 1, column 1``, where it used words of its own: the example's first comment.
 
 ## 0.2.0, 2026-12-13
 

@@ -6,3 +6,4 @@ What writing Ernest felt against the principles, a line each, carried to Ernest 
 - **`ern format --check` names a file and not that its layout is what is wrong.** Carried to Ernest as joagre/ernest#107, by its Feedback form, which holds the line whole.
 - **`Json.errorText` quotes text the document does not hold.** Carried to Ernest as joagre/ernest#108, by its Feedback form, which holds the line whole.
 - **How to work on a package beside its program is said only in passing.** Carried to Ernest as joagre/ernest#109, by its Feedback form, which holds the line whole.
+- **For a linked package at another version, `ern build` sends the user to `ern unpack`, which cannot mend it.** Carried to Ernest as joagre/ernest#110, by its Feedback form, which holds the line whole.

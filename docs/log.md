@@ -221,3 +221,7 @@ A second round read only what the first round's fixes wrote, `6764872` to `96254
 ## The module's page linked from the README
 
 *2026-12-20.* The README's sentence after its opening paragraph links the module's own page on the site, `ernest-lang.org/projects/ernest-http/http.html`, "for the release it names", where it linked the project's index. The template's `main` writes it so for a program of one module, untagged as yet, and ernest-matrix and the other copies already do. Taken ahead of the tag at the user's word, so the README points a first reader at the page as the others do. The site names 0.2.0 until Ernest's session deploys 0.3.0, which the clause covers.
+
+## Ernest and the template move to ernest-language
+
+*2026-12-20.* Ernest and `ernest-template` moved to the GitHub organization `ernest-language`, their issues, releases and tags with them, and GitHub redirects the old addresses. This repository stays under `joagre`. The README's link to the template and the five pointers of `language_feedback.md` to Ernest's open issues name the new home. The log keeps the addresses it wrote, since they record where each issue and tag stood when it was filed or taken, and the old addresses still resolve.

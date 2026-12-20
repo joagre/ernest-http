@@ -26,7 +26,7 @@ fn exchange(socket : Address(Tcp.SocketMsg),
 }
 ```
 
-Begin with the module's page, which `man Ernest.Http` shows once the package is installed and `make doc` writes under `build/doc/`, and the two programs of [`examples/`](examples/). One is a web server with sessions, which a person visits with `curl`, or a client of its own does. The other is a client that fetches a JSON document over HTTPS, or one its own server sends in chunks. This repository was begun from [`ernest-template`](https://github.com/joagre/ernest-template).
+Begin with the module's page, which `man Ernest.Http` shows once the package is installed and `make doc` writes under `build/doc/`, and the two programs of [`examples/`](examples/). One is a web server with sessions, which a person visits with `curl`, or a client of its own does. The other is a client that fetches a JSON document over HTTPS, or one its own server sends in chunks. This repository was begun from [`ernest-template`](https://github.com/ernest-language/ernest-template).
 
 ## Installing
 

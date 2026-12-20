@@ -64,11 +64,11 @@ make install    # builds, then enters the library and its manual pages into the 
 make uninstall  # takes the library and its pages out of that installation, by ern uninstall
 ```
 
-Http loads nothing beyond Ernest's own libraries and its own Erlang, `erl/http/`, so its `package.conf` names no package. `make lib` runs `ern unpack`, which finds nothing to unpack, and then builds `erl/http/` by its own `make`, which compiles `http_head` with `erlc`. `--libs-dir erl` puts its `ebin` on the load path of the tests and the examples.
+Http loads nothing beyond Ernest's own libraries and its own Erlang, `erl/http/`, so its `package.conf` names no package. `make lib` runs `ern unpack`, which finds nothing to unpack, and then builds `erl/http/` by its own `make`, which compiles `http_head` with `erlc`. It then lays `http_head` out in `ebin/` at the checkout's top, as the archive holds it, so that a checkout linked under a dependent's `lib/` loads it. `--libs-dir erl` puts `erl/http/ebin/` on the load path of the tests and the examples, before the top `ebin/`.
 
 `make examples` runs each program of `examples/` with one argument, the path it writes. That path is `build/examples/<program>` followed by the Makefile's `EXAMPLE_SUFFIX`. By hand, once `make examples` has built it, a program runs from the checkout's top as `ern run --load-path build --libs-dir erl examples/build/<program>.erc` and its arguments. Once `make install` has entered the package into the installation, it runs from `examples/` as its opening comment says.
 
-`make doc` writes the module pages, CommonMark, under `build/doc/`, and the manual pages, roff, under `build/man/man3/`; a library's archive carries the module pages under `docs/modules/` and the manual pages under `docs/man/man3/`, which `man -M` reads. `make format` lays the modules out. `make clean` removes what the build wrote, and each package `ern unpack` wrote beside its archive. It leaves the archives, a package linked under `lib/` by hand, and what `erl/http/`'s `make` built.
+`make doc` writes the module pages, CommonMark, under `build/doc/`, and the manual pages, roff, under `build/man/man3/`; a library's archive carries the module pages under `docs/modules/` and the manual pages under `docs/man/man3/`, which `man -M` reads. `make format` lays the modules out. `make clean` removes what the build wrote, the `ebin/` that `make lib` laid out at the top, and each package `ern unpack` wrote beside its archive. It leaves the archives, a package linked under `lib/` by hand, and what `erl/http/`'s `make` built.
 
 ## The documents
 

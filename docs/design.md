@@ -8,7 +8,7 @@ HTTP/1.1's message syntax, RFC 9112, and of its semantics, RFC 9110, the date an
 
 ## 2. Modules
 
-The package `http` holds one module, `Http`, at `src/http.ern`, and the Erlang module `http_head` at `erl/http/src/http_head.erl`, which `make lib` compiles into `erl/http/ebin/` and the package's archive carries in its `ebin/`.
+The package `http` holds one module, `Http`, at `src/http.ern`, and the Erlang module `http_head` at `erl/http/src/http_head.erl`, which `make lib` compiles into `erl/http/ebin/` and lays out in the checkout's top `ebin/`, and the package's archive carries in its `ebin/`.
 
 A head is read by `http_head`, a line at a time over the host's `erlang:decode_packet/3`, written in the host's language (report Appendix E.0, rule 1); the rest is Ernest.
 

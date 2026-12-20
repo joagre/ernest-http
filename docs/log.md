@@ -173,3 +173,7 @@ K4: `writeChunk` says that chunks answer only a request of HTTP/1.1 or later. Th
 ## The template's v0.14.6
 
 *2026-12-20.* The template's v0.14.6 answers joagre/ernest-template#45 and #46, which came of joagre/ernest#97. A checkout linked under a dependent's `lib/` built and then faulted at its first call into its Erlang, since §11.9 loads a package's `ebin/` from its top and a checkout kept its Erlang under `erl/`. `make lib` now lays `http_head` out in `ebin/` at the top, `make clean` removes it, and `.gitignore` names `/ebin/` and `/priv/`. The Makefile is taken with its variables kept, and `docs/build.md` and `docs/release.md` whole. Design §2 and the README say where `make lib` lays `http_head` out, and the README says what `make clean` removes. The README's paragraph on a NIF does not apply, since `ERL_PRIV` is empty. Taken before the next release, at the user's word.
+
+## The template's v0.14.7
+
+*2026-12-20.* The template's v0.14.7 changes only its README's rule for a library whose NIF's C builds on one processor alone, which now names that processor in a sentence of its own. None of the template's files that a copy takes changes, and Http carries no NIF, so nothing here changes. The entry names the tag, as the release's first step asks.

@@ -34,7 +34,7 @@ Each release's archive, `http-<version>.tar.gz`, stands with its checksum on the
 
 ```json
 {
-  "ernest": "0.14.0",
+  "ernest": "0.15.0",
   "packages": [
     {
       "name": "http",

@@ -185,3 +185,17 @@ K4: `writeChunk` says that chunks answer only a request of HTTP/1.1 or later. Th
 ## The template's v0.14.9
 
 *2026-12-20.* The template's v0.14.9 answers joagre/ernest-template#54, from Ernest's session: where ernest-lang.org holds a program's module pages, the README says where they stand, in one sentence after its opening paragraph, naming no version. `docs/release.md` is taken whole, the copy having added no step to it. The site holds Http's, `ernest-lang.org/projects/ernest-http/` naming 0.2.0 and linking the module's page, so the README gains the sentence. Taken before the next release, at the user's word.
+
+## The template's v0.15.0
+
+*2026-12-20.* The template's v0.15.0 raises its floor to Ernest 0.15.0, with joagre/ernest-template#44. `make lib` runs no `mkdir -p lib`, since `ern unpack` makes it, and a library's `make install` from a checkout stages `LICENSE` and `THIRD_PARTY_LICENSES`, which 0.15.0's `ern install` copies with the package. The Makefile is taken with its variables kept, and `docs/build.md` whole. `package.conf`'s `ernest` and the defect form's placeholder rise to 0.15.0, as *On Ernest 0.15.0* says. Taken at the user's word, with the rise.
+
+## On Ernest 0.15.0
+
+*2026-12-20.* Ernest 0.15.0 is published, and `ern 0.15.0` from its archive, its checksum checked, replaces 0.14.0 under this repository's prefix. Http rises to it at the user's word, before any release needs it: Ernest's session built 0.2.0 with it, and each later tag of the template is for it, so the next release's first step would have raised the floor. Built again from clean, every module compiles and the 155 cases pass unchanged. Of 0.15.0's notes, none refuses the code: no local `fn` takes its parameter's type from its uses alone, the one `Address.call`, in a case's `paced`, calls a process it spawned, and `tools/docs.ern`'s `Os.run` reads only the status and the output. `examples/fetch.ern` words a `Json.Error` by `Json.errorText`, and its `jsonErrorText` and `byteText`, which stood in for #77, go. The README's manifest for a dependent names 0.15.0. `Tcp.readLine` is not taken: `readHead` reads a head through `http_head` over the host's `decode_packet`, as design §2 has it, and a line reader does not stand in for that.
+
+The lines of `CHANGES.md` that the template's v0.14.6 and v0.14.8 called for, a checkout linked under a dependent's `lib/` and the archive's beam naming no path, and v0.14.5's on `make install` from a checkout, were not written in those commits, and are written here.
+
+## Five lines answered by Ernest 0.14.1 and 0.15.0
+
+*2026-12-20.* Rising past 0.14.0 takes 0.14.1's answers too, and the five lines of `language_feedback.md` go. joagre/ernest#74: `ern doc` writes a constructor's doc block whole within its item. #75: a package's page says `Since http 0.1.0.`. #76: the refusal of a module found nowhere names `--package-dir` only where it finds the module. #78: `ern install` names the release a package was written for. #77: `Json.errorText` words a `Json.Error`, and `examples/fetch.ern` takes it, as *On Ernest 0.15.0* says.

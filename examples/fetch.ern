@@ -327,7 +327,7 @@ fn bodyShape(body : Bytes) : Either(String, List(String)) = {
     let text <- Either.fromOption(String.fromUtf8(body), "the body is not UTF-8 text");
     let value <-
         Either.mapLeft(Json.parse(text),
-                       fn(error) = "the body is not JSON: " <> jsonErrorText(error));
+                       fn(error) = "the body is not JSON: " <> Json.errorText(error));
     Right(shape(value))
 }
 
@@ -405,33 +405,6 @@ fn dialErrorText(error : Io.Error, target : Target) : String = {
     let errorText = errorText(error);
     "cannot connect to \{target.authority}: \{errorText}"
 }
-
-// Why a text holds no JSON value, in words. It stands in for a function
-// `Json` lacks, which would word its `Error`.
-fn jsonErrorText(error : Json.Error) : String =
-    match error {
-        Json.UnexpectedEnd ->
-            "the text ends before a whole value"
-      | Json.UnexpectedByte(=byte, =at) -> {
-            let shown = byteText(byte);
-            "an unexpected \{shown} at line \{at.line}, column \{at.column}"
-        }
-      | Json.UnexpectedSequence(=text, =at) ->
-            "an escape that writes no character, or a number too large to hold, \{text} at line "
-                <> "\{at.line}, column \{at.column}"
-      | Json.RepeatedMember(=name) -> {
-            let shown = Io.show(name);
-            "the member \{shown} is named twice"
-        }
-    }
-
-// A byte as the character it begins where that is printable ASCII, `'<'`,
-// and otherwise as its decimal value, `byte 200`.
-fn byteText(byte : Int) : String =
-    match Char.fromCodePoint(byte) {
-        Some(char) when byte >= 32 && byte <= 126 -> Io.show(char)
-      | _ -> "byte \{byte}"
-    }
 
 fn socketErrorText(error : Http.SocketError) : String =
     match error {

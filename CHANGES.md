@@ -2,15 +2,18 @@
 
 Each release's note, newest first, from the first release on. Between releases the next release's section stands first, headed `## x.y.z, unreleased`, and each change writes its lines there in its commit; the release step dates the heading before its tag and copies the section to the release on GitHub, so that the note is written once (`docs/release.md`). In the repository, `docs/release.md` says what a section holds.
 
-## 0.4.0, unreleased
+## 0.4.0, 2026-12-23
+
+Http brought to Ernest 0.16.0, its module's code unchanged from 0.3.0.
 
 **Moving from 0.3.0.** What a program of it changes:
 
 - Ernest is installed anew, `ern 0.16.0`, the release `package.conf` names, and the program changes as Ernest's own notes say, its `CHANGES.md` under `share/doc/ernest/`: README, *Building*.
+- A checkout whose top `ebin/` an earlier `sudo make install` left to root is mended once by `sudo rm -r ebin`, after which `make` lays it out again as yours.
 
 The other changes, each where it is read:
 
-- `sudo make install` after `make` in a checkout leaves the checkout's files yours, where it left the top `ebin/` to root and the next `make` failed; a checkout it left so is mended once by removing `ebin/` as root: README, *Building*.
+- `sudo make install` after `make` in a checkout leaves the checkout's files yours, where it left the top `ebin/` to root and the next `make` failed: README, *Building*.
 - `make format` works in the unpacked archive, where it stopped at the `tools/` the archive does not carry: README, *Building*.
 
 ## 0.3.0, 2026-12-20

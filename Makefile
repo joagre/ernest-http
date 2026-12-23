@@ -153,9 +153,13 @@ all: lib build
 # by erlang, as a package holds them, so that a checkout linked under another
 # program's lib/ loads them (report §11.9). Before anything there is written,
 # privs and carried refuse another application's priv/ and ERL_PRIV as make
-# release does, and ebin/ and priv/ are emptied, so that no module removed
-# under erl/ stays. Elsewhere, as in an unpacked archive, nothing at the top
-# is removed or written.
+# release does. erlang then lays them out in a directory of mktemp's, removed
+# however the step ends, and the top is written only where it would change:
+# ebin/ and priv/ are each replaced whole by the layout's where same finds
+# them apart, and removed where the layout has none, so that no module
+# removed under erl/ stays, and a make run after make, as make install under
+# sudo, writes nothing there. Elsewhere, as in an unpacked archive, nothing
+# at the top is removed or written.
 lib:
 	$(ERN) unpack
 	@test ! -e .git && test ! -d erl || for app in $(ERL_DEPS); do \
@@ -169,7 +173,15 @@ lib:
 	@if test -n "$(ERL_DEPS)" && test -d erl; then \
 	    $(privs); \
 	    $(carried); \
-	    rm -rf ebin priv && $(call erlang,.); \
+	    laid=$$(mktemp -d) || exit 1; \
+	    trap 'rm -rf "$$laid"' EXIT; trap 'exit 1' HUP INT TERM; \
+	    $(call erlang,"$$laid") || exit 1; \
+	    for dir in ebin priv; do \
+	        if test ! -e "$$laid/$$dir"; then rm -rf $$dir || exit 1; \
+	        elif ! $(call same,"$$laid/$$dir",$$dir); then \
+	            rm -rf $$dir && mv "$$laid/$$dir" $$dir || exit 1; \
+	        fi; \
+	    done; \
 	fi
 
 # ern build refuses an ern earlier than the release package.conf names, as
@@ -298,7 +310,7 @@ doc: all
 	$(ERN) doc --man --doc-root build/man src
 
 format:
-	$(strip $(ERN) format src tools $(wildcard test) $(if $(EXAMPLES),examples))
+	$(strip $(ERN) format src $(wildcard tools test) $(if $(EXAMPLES),examples))
 
 # What find selects under the directory $(1) copied into the directory $(2)
 # at its path under $(1): a directory made, or merged with one that stands
@@ -418,6 +430,15 @@ erlang = { if test -n "$(ERL_DEPS)" && test -d erl; then \
 	        test ! -f "$$file" || cp -L "$$file" $(1)/ebin/ || exit 1; \
 	    done; \
 	done; }
+
+# Whether the directories $(1) and $(2) hold the same, as make lib compares
+# its layout with the top: the same names at the same paths, the same content
+# in each file, and the same files executable by their owner, since priv/ may
+# hold a program. Nothing else of a mode is compared, so that a tree that
+# cannot be written, as one root wrote, is the same as one that can.
+same = { diff -r $(1) $(2) >/dev/null 2>&1 && \
+	test "$$(cd $(1) && find . -type f -perm -100 | sort)" = \
+	    "$$(cd $(2) && find . -type f -perm -100 | sort)"; }
 
 # The .beam files given after it stripped in place by beam_lib to the chunks
 # the loader reads and the module's attributes, so that no compile

@@ -8,6 +8,11 @@ Each release's note, newest first, from the first release on. Between releases t
 
 - Ernest is installed anew, `ern 0.16.0`, the release `package.conf` names, and the program changes as Ernest's own notes say, its `CHANGES.md` under `share/doc/ernest/`: README, *Building*.
 
+The other changes, each where it is read:
+
+- `sudo make install` after `make` in a checkout leaves the checkout's files yours, where it left the top `ebin/` to root and the next `make` failed; a checkout it left so is mended once by removing `ebin/` as root: README, *Building*.
+- `make format` works in the unpacked archive, where it stopped at the `tools/` the archive does not carry: README, *Building*.
+
 ## 0.3.0, 2026-12-20
 
 Http brought to Ernest 0.15.0, its module unchanged from 0.2.0, with a checkout that can stand in for the archive under a dependent's `lib/`, and an archive whose `http_head.beam` names no path of the machine that built it and carries no debug information.

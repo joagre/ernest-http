@@ -4,7 +4,7 @@
 
 Http is a library for [Ernest](https://ernest-lang.org) of HTTP/1.1's messages as RFC 9112 writes them, for a server or a client over `Tcp`. It reads a request's or a response's head, from bytes or from a socket, and the body after it, and it writes a head and a body. Beside them it reads a request's target and its cookies, and has RFC 9110's dates and status phrases. It is the package `http`, whose one module is `Http`. An Erlang module of its own, `http_head`, reads the heads. The package's archive carries it compiled, and its source is `erl/http/src/http_head.erl` in this repository.
 
-The module's page stands at [ernest-lang.org/packages/ernest-http/http.html](https://ernest-lang.org/packages/ernest-http/http.html), for the release it names.
+The module's page stands at [ernest-lang.org/packages/ernest-http/http.html](https://ernest-lang.org/packages/ernest-http/http.html), for the release the page names.
 
 A client's exchange, from [`examples/web_server.ern`](examples/web_server.ern): it writes the request, then reads the response's head and its body. The head's read may take bytes past the head, and the body's read begins with them. Its own server sends no interim response of status 1xx, and `readResponse`'s example on the module's page reads past one.
 
@@ -50,16 +50,18 @@ The archive carries the module's pages: `docs/modules/http.md`, in CommonMark, a
 
 ## Building
 
-It needs [Ernest](https://ernest-lang.org) on your `PATH`: the release this repository's `package.conf` names, or a later one. In a checkout, `make test`, `make install` and `make release` need git too, and `make release` needs `sha256sum`. Before Ernest's 1.0 a later release may refuse the program, and the program is then brought to that release. An `ern` older than that release stops each target below that builds the program, and `make format` too from `ern` 0.16.0 on; an `ern` before 0.16.0 lays the modules out in its own layout. One from 0.14.0 but older than that release stops at `ern unpack`, and one from 0.11.0 to 0.13.0 at `ern build`, once `erl/` is built, each with a line that names both releases. One before 0.11.0 stops with `ern: no job unpack`. `ERN=path/to/ern make` names another `ern`, and its directory stands first on `PATH` for everything the build starts.
+It needs [Ernest](https://ernest-lang.org) on your `PATH`: the release this repository's `package.conf` names, or a later one. In a checkout, `make test`, `make install` and `make release` need git too, and `make release` needs `sha256sum`.
+
+An `ern` older than the release `package.conf` names stops each target below that builds the program. One from 0.14.0 on stops at `ern unpack`, in `make lib` too, and one from 0.11.0 to 0.13.0 at `ern build`, once `erl/` is built, each with a line that names both releases. One before 0.11.0 stops with `ern: no job unpack`. With an `ern` before 0.16.0, `make format` lays out each module it reads in that `ern`'s layout, and leaves one whose syntax it does not read as it stands, with the error. Before Ernest's 1.0 a later release may refuse the program, and the program is then brought to that release. `ERN=path/to/ern make` names another `ern`, and its directory stands first on `PATH` for everything the build starts.
 
 Where only root may write, as under `/usr/local`, run `make` as yourself first, then `sudo env PATH="$PATH" make install`, so that nothing in the checkout is compiled again and its files stay yours. Run `make uninstall` as `sudo env PATH="$PATH" make uninstall`. `env PATH="$PATH"` gives root your `ern` and `erl`, which its own `PATH` may lack. Where you built with `ERN=path/to/ern`, each `sudo` line ends with the same `ERN=path/to/ern`.
 
 ```
 make            # builds: lib/ filled, each package and then the program compiled
 make lib        # lib/ filled by ern unpack, and each Erlang application under erl/ built by its own make
-make test       # in a checkout: the layout, every module's tests, the examples where they
-                # exist, a build of a program that depends on this one, and the check of the
-                # documents
+make test       # in a checkout: the check of the layout, every module's tests, the examples
+                # where they exist, a build of a program that depends on this one, and the check
+                # of the documents
 make examples   # each program of examples/ built and run, what it writes under build/examples/
 make doc        # the module pages under build/doc/, and the manual pages under build/man/man3/
 make format     # lays every module out, as make test checks
@@ -77,7 +79,7 @@ A dependent can use a checkout in place of the archive, once `make lib` has run 
 
 `make examples` runs each program of `examples/` with one argument, the path it writes. That path is `build/examples/<program>` followed by the Makefile's `EXAMPLE_SUFFIX`. By hand, once `make examples` has built it, a program runs from the checkout's top as `ern run --load-path build --libs-dir erl examples/build/<program>.erc` and its arguments. Once `make install` has entered the package into the installation, it runs from `examples/` as its opening comment says.
 
-`make doc` writes the module pages, CommonMark, under `build/doc/`, and the manual pages, roff, under `build/man/`, where `man -M build/man Ernest.Http` shows the module's page. A library's archive carries the module pages under `docs/modules/` and the manual pages under `docs/man/man3/`, which `man -M docs/man` reads in the unpacked archive. `make format` lays the modules out. `make clean` removes what the build wrote, the `ebin/` that `make lib` laid out at the top, and each package `ern unpack` wrote beside its archive. It leaves the archives, a package linked under `lib/` by hand, and what `erl/http/`'s `make` built, which `make -C erl/http clean` removes.
+`make doc` writes the module pages, CommonMark, under `build/doc/`, and the manual pages, roff, under `build/man/`, where `man -M build/man Ernest.Http` shows the module's page. A library's archive carries the module pages under `docs/modules/` and the manual pages under `docs/man/man3/`, which `man -M docs/man` reads in the unpacked archive. `make clean` also removes the `ebin/` that `make lib` laid out at the top, and each package `ern unpack` wrote beside its archive. It leaves a package linked under `lib/` by hand, and what `erl/http/`'s `make` built, which `make -C erl/http clean` removes.
 
 ## The documents
 

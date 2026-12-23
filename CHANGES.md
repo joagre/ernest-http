@@ -4,17 +4,17 @@ Each release's note, newest first, from the first release on. Between releases t
 
 ## 0.4.0, 2026-12-23
 
-Http brought to Ernest 0.16.0, its module's code unchanged from 0.3.0.
+Http brought to Ernest 0.16.0, its module unchanged from 0.3.0 but for its doc comments, the module's own now written `//!`.
 
-**Moving from 0.3.0.** What a program of it changes:
+**Moving from 0.3.0.** What a program that uses it, or a checkout of it, changes:
 
-- Ernest is installed anew, `ern 0.16.0`, the release `package.conf` names, and the program changes as Ernest's own notes say, its `CHANGES.md` under `share/doc/ernest/`: README, *Building*.
-- A checkout whose top `ebin/` an earlier `sudo make install` left to root is mended once by `sudo rm -r ebin`, after which `make` lays it out again as yours.
+- A program installs `ern 0.16.0`, the release `package.conf` names, and changes as Ernest's notes say, `share/doc/ernest/CHANGES.md` in Ernest's installation: README, *Building*.
+- A checkout whose top `ebin/` an earlier `sudo env PATH="$PATH" make install` left to root is mended once by `sudo rm -r ebin` at the checkout's top, after which `make` lays it out again as yours.
 
 The other changes, each where it is read:
 
-- `sudo make install` after `make` in a checkout leaves the checkout's files yours, where it left the top `ebin/` to root and the next `make` failed: README, *Building*.
-- `make format` works in the unpacked archive, where it stopped at the `tools/` the archive does not carry: README, *Building*.
+- `sudo env PATH="$PATH" make install` after `make` in a checkout leaves the checkout's files yours, where it left the top `ebin/` to root and the next `make` failed: README, *Building*.
+- `make format` lays the modules out in the unpacked archive too, where it stopped at the `tools/` the archive does not carry: README, *Building*'s table, whose `make format` line is not marked "in a checkout".
 
 ## 0.3.0, 2026-12-20
 

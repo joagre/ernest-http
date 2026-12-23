@@ -225,3 +225,21 @@ A second round read only what the first round's fixes wrote, `6764872` to `96254
 ## Ernest and the template move to ernest-language
 
 *2026-12-20.* Ernest and `ernest-template` moved to the GitHub organization `ernest-language`, their issues, releases and tags with them, and GitHub redirects the old addresses. This repository stays under `joagre`. The README's link to the template and the five pointers of `language_feedback.md` to Ernest's open issues name the new home. The log keeps the addresses it wrote, since they record where each issue and tag stood when it was filed or taken, and the old addresses still resolve.
+
+## The template's v0.15.2 to v0.16.0
+
+*2026-12-23.* The repository takes `ernest-template`'s v0.15.2, v0.15.3 and v0.16.0, in their order. v0.15.2 waited for the next tag, as the user decided on 2026-12-20, so that the README's sentences it rewrites are rewritten once. The Makefile, its variables kept, `tools/docs.ern`, `docs/build.md` and `docs/release.md` come whole. `make test` and `make release` refuse first where git does not answer, and `make test` checks the layout by `ern format --check` alone. `make test`'s dependent now runs too, loading `http_head` through `lib/http`, and `tools/docs.ern` reads a module's `//!` block.
+
+The README's *Building* takes the template's first two paragraphs and the table's lines for `make lib`, `make format` and `make clean`. It also takes a library's install line, naming its license notices, and the sentences on `man -M`. Its `make test` line and *The documents* leave `test/` out, as v0.15.3's step 2 has it, since Http has none. The module's page is named under `/packages/`. The link to the template and the sentence on the module's page already stood. `package.conf`, the README's manifest and the defect form's placeholder name 0.16.0.
+
+`docs/known_issues.md` takes v0.16.0's two lines under *The repository's own tests and tools*: the checker reads every module, and `ERL_DEPS` names `http`, so the dependent names `http_head` in a string. It leaves out v0.15.3's *A run by hand*. Http's one Erlang application, its own, has no `priv/` and looks for none, so the line is true of nothing here. The template's session agreed that a copy takes such a line only where it is true of it, and takes it back once an application of its own finds a `priv/` by name. No principle decided it: the template's files come whole.
+
+## On Ernest 0.16.0
+
+*2026-12-23.* Ernest 0.16.0 is published, and `ern 0.16.0` from its archive, its checksum checked, replaces 0.15.0 under this repository's prefix. Http rises to it at the user's word, which Ernest's session brought: 0.16.0 refuses Http 0.3.0, whose module doc block is a `///` block with headings of level two, and ernest-httpd takes Http's release on it next. The doc block is written `//!`, and `make format` lays out two doc examples again, `writeChunk`'s and `writeBody`'s, as `ern test` reads them. Nothing else changes: no name is one of the four words reserved again, and one module needs no `use`.
+
+Built again from clean, the module's 155 cases pass, both examples run, and the dependent builds and runs. The README's fault for a call before `make lib` reads the same on 0.16.0. No document quotes the words 0.16.0 changes in `Io.errorText` and `Json.errorText`, but 0.3.0's note, which stands as released.
+
+## Five lines answered by Ernest 0.16.0
+
+*2026-12-23.* Ernest 0.16.0 closes ernest-language/ernest#106 to #110, and the five lines of `language_feedback.md` go, each verdict checked on the installation. #106: under a manifest written for 0.17.0, `ern format` refuses in the floor's words. #107: `ern format --check` says a module is not in the layout, and how to lay it out, on standard error. #108: `Json.errorText` quotes ``unexpected `1e999` `` as the text writes it, and `'<'` as `Io.show` writes a `Char`. #109: the guide's §9.6 says how a checkout stands in for a package. #110: a link at another version is refused with `change the entry to 0.3.0 to build the link`.

@@ -19,6 +19,8 @@ The lines stand under headings by what meets them, and a new line goes in its fa
 ## The repository's own tests and tools
 
 - **`tools/docs.ern` reads a table directly under a paragraph's line as the paragraph's text.** Ernest's `Markdown` begins a table only after a blank line or another block (report Appendix G.2), where GitHub draws one, so the table's words count toward the paragraph's 150 and, on a first reader's page, its last sentence's 35, and a path in it is reported at the paragraph's first line.
+- **`tools/docs.ern` reads a module's doc blocks by its lines, not by Ernest's tokens.** A line of a `/* ... */` comment between two `///` runs reads as code and ends the block, where Ernest joins the runs. A `///` or `//!` line inside a block comment, or inside a string that spans lines, is read as a doc line.
+- **An Erlang module whose name holds a line feed or a carriage return fails `make test` at the dependent's build.** The dependent's module names each module of the program's Erlang in an Ernest string, where neither may stand as itself (report §2.5).
 
 ## What `make release` carries
 

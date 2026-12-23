@@ -2,6 +2,12 @@
 
 Each release's note, newest first, from the first release on. Between releases the next release's section stands first, headed `## x.y.z, unreleased`, and each change writes its lines there in its commit; the release step dates the heading before its tag and copies the section to the release on GitHub, so that the note is written once (`docs/release.md`). In the repository, `docs/release.md` says what a section holds.
 
+## 0.4.0, unreleased
+
+**Moving from 0.3.0.** What a program of it changes:
+
+- Ernest is installed anew, `ern 0.16.0`, the release `package.conf` names, and the program changes as Ernest's own notes say, its `CHANGES.md` under `share/doc/ernest/`: README, *Building*.
+
 ## 0.3.0, 2026-12-20
 
 Http brought to Ernest 0.15.0, its module unchanged from 0.2.0, with a checkout that can stand in for the archive under a dependent's `lib/`, and an archive whose `http_head.beam` names no path of the machine that built it and carries no debug information.

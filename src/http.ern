@@ -1,101 +1,101 @@
-/// HTTP/1.1's messages as RFC 9112 writes them: a request's or a response's
-/// head read from bytes or from a socket, the body after it, and a head and a
-/// body written. With them come a request's target and cookies, and RFC
-/// 9110's dates and status phrases.
-///
-/// Use it to serve HTTP over `Tcp`, or to speak it to a server. A server
-/// reads a request's head with `readRequest` and its body with
-/// `readRequestBody`, its target with `target` and a cookie with `cookie`.
-/// It writes its response with `writeResponse`, a body in chunks with
-/// `writeChunk` or in pieces under `Content-Length` with `writeBody`. A
-/// client writes its request with `writeRequest` and reads the response
-/// with `readResponse` and `readResponseBody`. `parseRequest` and
-/// `parseResponse` read a head from bytes a program already holds, and
-/// `renderRequest`, `renderResponse` and `chunk` write one to bytes.
-///
-/// A program opens its connection with `Tcp`, and meets `Io.Error` there
-/// alone: every function here over a socket answers a `SocketError`.
-///
-/// The library is the package `http`. A program names it in its own
-/// `package.conf`, or `ern install` enters it into the installation, which a
-/// job started where there is no `package.conf` reads (report §11.9).
-///
-/// **A head.** A line ends in a line feed, with or without a carriage return
-/// before it. A request's method and target and a header's name are kept as
-/// written, and a header's value without the spaces and tabs around it. A head
-/// is refused as soon as the bytes read cannot fit its `Limits`, a line's
-/// ending counted, so that a reader holds no more of a head than the limits
-/// allow.
-///
-/// **The bytes after a head or a body.** A socket answers what has arrived,
-/// which may run past the head, into its body, or past the body, into a
-/// second request a client sent before the first's answer. A reader answers
-/// those bytes, and the next reader is given them as `carried`, which it
-/// reads before the socket.
-///
-/// **A connection.** The library opens, keeps and closes no connection, and
-/// reads no `Connection` header: whether a connection carries another
-/// exchange is the program's. The writers add no header but
-/// `Content-Length`, so a client gives its own `Host` and a server its own
-/// `Date`.
-///
-/// **Waiting.** The milliseconds a reader is given bound the whole head, or
-/// the whole body, and not each read from the socket, so that a client that
-/// sends a byte a second meets them. A reader given fewer than 1
-/// millisecond reads nothing from the socket: it answers a head or a body
-/// that `carried` holds whole, and otherwise `Socket(Timeout)`.
-///
-/// **After a `Left`.** A reader's `Left`, of either kind, answers none of
-/// the bytes the read took, so a program reads no more from that
-/// connection. It may still write its answer, and then closes the
-/// connection.
-///
-/// **A body.** The head's headers frame it: the chunked coding, else
-/// `Content-Length`. Where they carry neither, a request has no body, and a
-/// response's runs to the connection's close, as it does where its last
-/// transfer coding is not chunked. A response of status 1xx, 204 or 304 has
-/// no body, whatever its headers. Nor has a response to a `HEAD` request.
-/// The reader cannot tell which request a response answers, so a client
-/// that sent `HEAD` reads no body.
-///
-/// ## Examples
-///
-/// A request's head read from bytes:
-///
-/// ```ernest
-/// {
-///     let bytes = String.toUtf8("GET /hello.txt HTTP/1.1\r\nHost: www.example.com\r\n\r\n");
-///     match Http.parseRequest(bytes, Http.defaultLimits) {
-///         Right(Http.Parsed(head = request)) ->
-///             #(request.method, request.target, Http.header(request.headers, "host"))
-///       | Right(Http.Incomplete) ->
-///             fault("the bytes hold the whole head")
-///       | Left(error) ->
-///             fault(Io.show(error))
-///     }
-/// }
-/// // => #("GET", "/hello.txt", Some("www.example.com"))
-/// ```
-///
-/// A response written, its `Content-Length` added:
-///
-/// ```ernest
-/// {
-///     let response =
-///         Http.Response(version = Http.http11,
-///                       status = 200,
-///                       headers = [Http.Header(name = "Content-Type", value = "text/plain")]);
-///     String.fromUtf8(Http.renderResponse(response, String.toUtf8("Hello")))
-/// }
-/// // => Some("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 5\r\n\r\nHello")
-/// ```
-///
-/// ## See also
-///
-/// `Tcp` for the sockets the readers read, `Bytes` for what they answer,
-/// `Uri` for a target's components.
-///
-/// since 0.1.0
+//! HTTP/1.1's messages as RFC 9112 writes them: a request's or a response's
+//! head read from bytes or from a socket, the body after it, and a head and a
+//! body written. With them come a request's target and cookies, and RFC
+//! 9110's dates and status phrases.
+//!
+//! Use it to serve HTTP over `Tcp`, or to speak it to a server. A server
+//! reads a request's head with `readRequest` and its body with
+//! `readRequestBody`, its target with `target` and a cookie with `cookie`.
+//! It writes its response with `writeResponse`, a body in chunks with
+//! `writeChunk` or in pieces under `Content-Length` with `writeBody`. A
+//! client writes its request with `writeRequest` and reads the response
+//! with `readResponse` and `readResponseBody`. `parseRequest` and
+//! `parseResponse` read a head from bytes a program already holds, and
+//! `renderRequest`, `renderResponse` and `chunk` write one to bytes.
+//!
+//! A program opens its connection with `Tcp`, and meets `Io.Error` there
+//! alone: every function here over a socket answers a `SocketError`.
+//!
+//! The library is the package `http`. A program names it in its own
+//! `package.conf`, or `ern install` enters it into the installation, which a
+//! job started where there is no `package.conf` reads (report §11.9).
+//!
+//! **A head.** A line ends in a line feed, with or without a carriage return
+//! before it. A request's method and target and a header's name are kept as
+//! written, and a header's value without the spaces and tabs around it. A head
+//! is refused as soon as the bytes read cannot fit its `Limits`, a line's
+//! ending counted, so that a reader holds no more of a head than the limits
+//! allow.
+//!
+//! **The bytes after a head or a body.** A socket answers what has arrived,
+//! which may run past the head, into its body, or past the body, into a
+//! second request a client sent before the first's answer. A reader answers
+//! those bytes, and the next reader is given them as `carried`, which it
+//! reads before the socket.
+//!
+//! **A connection.** The library opens, keeps and closes no connection, and
+//! reads no `Connection` header: whether a connection carries another
+//! exchange is the program's. The writers add no header but
+//! `Content-Length`, so a client gives its own `Host` and a server its own
+//! `Date`.
+//!
+//! **Waiting.** The milliseconds a reader is given bound the whole head, or
+//! the whole body, and not each read from the socket, so that a client that
+//! sends a byte a second meets them. A reader given fewer than 1
+//! millisecond reads nothing from the socket: it answers a head or a body
+//! that `carried` holds whole, and otherwise `Socket(Timeout)`.
+//!
+//! **After a `Left`.** A reader's `Left`, of either kind, answers none of
+//! the bytes the read took, so a program reads no more from that
+//! connection. It may still write its answer, and then closes the
+//! connection.
+//!
+//! **A body.** The head's headers frame it: the chunked coding, else
+//! `Content-Length`. Where they carry neither, a request has no body, and a
+//! response's runs to the connection's close, as it does where its last
+//! transfer coding is not chunked. A response of status 1xx, 204 or 304 has
+//! no body, whatever its headers. Nor has a response to a `HEAD` request.
+//! The reader cannot tell which request a response answers, so a client
+//! that sent `HEAD` reads no body.
+//!
+//! ## Examples
+//!
+//! A request's head read from bytes:
+//!
+//! ```ernest
+//! {
+//!     let bytes = String.toUtf8("GET /hello.txt HTTP/1.1\r\nHost: www.example.com\r\n\r\n");
+//!     match Http.parseRequest(bytes, Http.defaultLimits) {
+//!         Right(Http.Parsed(head = request)) ->
+//!             #(request.method, request.target, Http.header(request.headers, "host"))
+//!       | Right(Http.Incomplete) ->
+//!             fault("the bytes hold the whole head")
+//!       | Left(error) ->
+//!             fault(Io.show(error))
+//!     }
+//! }
+//! // => #("GET", "/hello.txt", Some("www.example.com"))
+//! ```
+//!
+//! A response written, its `Content-Length` added:
+//!
+//! ```ernest
+//! {
+//!     let response =
+//!         Http.Response(version = Http.http11,
+//!                       status = 200,
+//!                       headers = [Http.Header(name = "Content-Type", value = "text/plain")]);
+//!     String.fromUtf8(Http.renderResponse(response, String.toUtf8("Hello")))
+//! }
+//! // => Some("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 5\r\n\r\nHello")
+//! ```
+//!
+//! ## See also
+//!
+//! `Tcp` for the sockets the readers read, `Bytes` for what they answer,
+//! `Uri` for a target's components.
+//!
+//! since 0.1.0
 
 /// A version of HTTP, `HTTP/1.0` being `Version(major = 1, minor = 0)`;
 /// `http11` is HTTP/1.1.
@@ -2075,8 +2075,8 @@ export fn writeResponse(socket : Address(Tcp.SocketMsg),
 ///     let chunked = [Http.Header(name = "Transfer-Encoding", value = "chunked")];
 ///     let response = Http.Response(version = Http.http11, status = 200, headers = chunked);
 ///     let _ <- Http.writeResponse(socket, response, <<>>, 5000);
-///     let _ <- List.tryForEach(parts,
-///                              fn(part) = Http.writeChunk(socket, String.toUtf8(part), 5000));
+///     let _ <-
+///         List.tryForEach(parts, fn(part) = Http.writeChunk(socket, String.toUtf8(part), 5000));
 ///     Http.writeChunk(socket, <<>>, 5000)
 /// }
 ///
@@ -2106,8 +2106,7 @@ export fn writeChunk(socket : Address(Tcp.SocketMsg),
 /// fn writePieces(socket : Address(Tcp.SocketMsg),
 ///                first : Bytes,
 ///                rest : List(Bytes)) : Either(Http.SocketError, Unit) = {
-///     let size =
-///         List.foldLeft(rest, Bytes.size(first), fn(acc, piece) = acc + Bytes.size(piece));
+///     let size = List.foldLeft(rest, Bytes.size(first), fn(acc, piece) = acc + Bytes.size(piece));
 ///     let sized = [Http.Header(name = "Content-Length", value = Int.toString(size))];
 ///     let response = Http.Response(version = Http.http11, status = 200, headers = sized);
 ///     let _ <- Http.writeResponse(socket, response, first, 5000);

@@ -43,9 +43,9 @@
 #                 packages and the program's Erlang in lib/NAME/, of its
 #                 priv/ what ERL_PRIV names, and the documents in
 #                 share/doc/NAME/
-#                 a library: builds, then enters the package and its manual
-#                 pages into the installation of the ern that runs, by ern
-#                 install, and takes no PREFIX
+#                 a library: builds, then enters the package, its manual
+#                 pages and its license notices into the installation of the
+#                 ern that runs, by ern install, and takes no PREFIX
 #   make uninstall  removes from PREFIX what make install put there, and then
 #                 share/doc, share, lib and bin under it, each where it is
 #                 empty
@@ -145,19 +145,25 @@ all: lib build
 # erl/ stands; an unpacked archive has neither, and holds their modules in its
 # own ebin/. Each is built with CC in its make's environment, make's compiler
 # with -ffile-prefix-map=CURDIR=., so that the C it builds names no path of
-# the checkout. An application whose own make sets CC keeps its own. Where
-# ERL_DEPS names an application and erl/ stands, the applications are then
-# laid out at the top by erlang, as a package holds them, so that a checkout
-# linked under another program's lib/ loads them (report §11.9). Before
-# anything there is written, privs and carried refuse another application's
-# priv/ and ERL_PRIV as make release does, and ebin/ and priv/ are emptied, so
-# that no module removed under erl/ stays. Elsewhere, as in an unpacked
-# archive, nothing at the top is removed or written.
+# the checkout. An application whose own make sets CC keeps its own. An
+# application with no Makefile is refused, naming git submodule update --init
+# in a checkout, and elsewhere, as in GitHub's download of a tag, which leaves
+# a submodule empty, git clone --recursive. Where ERL_DEPS names an
+# application and erl/ stands, the applications are then laid out at the top
+# by erlang, as a package holds them, so that a checkout linked under another
+# program's lib/ loads them (report §11.9). Before anything there is written,
+# privs and carried refuse another application's priv/ and ERL_PRIV as make
+# release does, and ebin/ and priv/ are emptied, so that no module removed
+# under erl/ stays. Elsewhere, as in an unpacked archive, nothing at the top
+# is removed or written.
 lib:
 	$(ERN) unpack
 	@test ! -e .git && test ! -d erl || for app in $(ERL_DEPS); do \
-	    test -f erl/$$app/Makefile || \
-	        { echo "erl/$$app is empty: git submodule update --init"; exit 1; }; \
+	    test -f erl/$$app/Makefile || { \
+	        if test -e .git; then echo "erl/$$app is empty: git submodule update --init"; \
+	        else echo "erl/$$app is empty, and this directory has no .git:" \
+	            "clone the repository with git clone --recursive"; fi; \
+	        exit 1; }; \
 	    CC="$(CC) -ffile-prefix-map=$(CURDIR)=." $(MAKE) -C erl/$$app || exit 1; \
 	done
 	@if test -n "$(ERL_DEPS)" && test -d erl; then \
@@ -183,23 +189,43 @@ checkout = test -d tools || \
 	test -e .git || \
 	{ echo "make $(1) runs in a checkout of the repository; this directory has no .git"; exit 1; }
 
-# It runs in a checkout alone, since the checker of the documents stands
-# under tools/, which an archive does not carry, and reads what git tracks;
-# it refuses where tools/ or .git does not stand. A dependent of the program
-# is built too, in a directory of mktemp's removed however the step ends: a
-# package.conf that names the program and the release the program's own
-# names, lib/NAME linked to the checkout, and one empty module, so that a
-# module of the program that a dependent's ern build refuses, one outside
-# src/NAME.ern and src/NAME/, fails make test in ern's words (report §11.9).
-# Since a dependent names every package the program does, its package.conf
-# names too each directory under lib/ that holds a package.conf, a link put
-# there by hand among them, by its name and its VERSION, after the program's
-# entry, and its lib/ links each to the checkout's; an archive and the lock
-# are passed over. The build runs in the dependent, which takes ERN by its
-# absolute path. The documents come last, since one may name what the
-# examples wrote.
-test: all
+# It runs in a checkout alone, since the checker of the documents stands under
+# tools/, which an archive does not carry, and reads what git tracks; it
+# refuses where tools/ or .git does not stand, and by listed where git does
+# not answer, before its build, which then runs as a make of its own, so that
+# the refusals come first under make -j too. ern format --check names a
+# module not in the layout, in its own words, with the command that lays it
+# out. The documents come last, since one may name what the examples wrote.
+#
+# A dependent of the program is built too, in a directory of mktemp's removed
+# however the step ends: a package.conf that names the program and the
+# release the program's own names, lib/NAME linked to the checkout, and one
+# module, so that a module of the program that a dependent's ern build
+# refuses, one outside src/NAME.ern and src/NAME/, fails make test in ern's
+# words (report §11.9). Since a dependent names every package the program
+# does, its package.conf names too each directory under lib/ that holds a
+# package.conf, a link put there by hand among them, by its name and its
+# VERSION, after the program's entry, and its lib/ links each to the
+# checkout's; an archive and the lock are passed over. Each ern job of the
+# step runs in the dependent, which takes ERN by its absolute path.
+#
+# Where ERL_DEPS names an application, ern run runs the dependent too. Its
+# module holds, for each .beam of each application's ebin, the modules lib
+# lays out in the top ebin/, a foreign fn that calls the module's
+# module_info/0, and a main that calls each. So a module that a dependent
+# cannot load through lib/NAME fails make test in the words of the run's
+# fault (report §12.3): one absent from the top ebin/, or a NIF's module
+# whose library is not laid out in the top priv/. Each foreign fn names its
+# module between single quotes, as Erlang writes any atom, so that one Erlang
+# quotes, Elixir.Foo, is named too: \ and ' escaped as Erlang escapes them,
+# and then \ and " as an Ernest string's (report §8.4, §2.5). The run takes no
+# --libs-dir, since the ebin of each application under erl/ would then stand
+# before lib/NAME/ebin and load in its place (report §11.2). Elsewhere the
+# module is empty, and the dependent is only built.
+test:
 	@$(call checkout,test)
+	@$(call listed,test)
+	@$(MAKE) --no-print-directory all
 	$(strip $(ERN) format --check src tools $(wildcard test) $(if $(EXAMPLES),examples))
 	$(strip $(ERN) test $(RUN_LIBS) build)
 	$(ERN) build --source-root tools --build-root tools/build tools
@@ -209,7 +235,7 @@ test: all
 	    $(ERN) test --load-path build $(RUN_LIBS) test/build; \
 	fi
 	@if test -n "$(EXAMPLES)"; then $(MAKE) --no-print-directory examples; fi
-	@echo "a dependent's build of $(NAME)"
+	@echo "a dependent's build$(if $(strip $(ERL_DEPS)), and run) of $(NAME)"
 	@dependent=$$(mktemp -d) || exit 1; \
 	trap 'rm -rf "$$dependent"' EXIT; trap 'exit 1' HUP INT TERM; \
 	mkdir "$$dependent/src" "$$dependent/lib" && \
@@ -225,8 +251,19 @@ test: all
 	printf '{"ernest": "%s", "packages": [%s]}\n' \
 	    "$$(sed -n 's/.*"ernest" *: *"\([^"]*\)".*/\1/p' package.conf)" "$$entries" \
 	    > "$$dependent/package.conf" && \
-	: > "$$dependent/src/$(NAME)_dependent.ern" && \
-	cd "$$dependent" && $(if $(findstring /,$(ERN)),$(abspath $(ERN)),$(ERN)) build src
+	{ calls=; count=0; \
+	for beam in $(patsubst %,erl/%/ebin/*.beam,$(ERL_DEPS)); do \
+	    test -f "$$beam" || continue; \
+	    count=$$((count + 1)); calls="$$calls let _ = load$$count();"; \
+	    printf 'foreign fn load%s() : Foreign.Term = "\047%s\047:module_info/0"\n' \
+	        $$count "$$(basename "$$beam" .beam | \
+	            sed -e 's/[\\'\'']/\\&/g' -e 's/[\\"]/\\&/g')"; \
+	done; \
+	$(if $(strip $(ERL_DEPS)),printf 'export fn main() : Unit = {%s Unit }\n' "$$calls";) \
+	} > "$$dependent/src/$(NAME)_dependent.ern" && \
+	ern=$(if $(findstring /,$(ERN)),$(abspath $(ERN)),$(ERN)) && \
+	cd "$$dependent" && $$ern build src \
+	    $(if $(strip $(ERL_DEPS)),&& $$ern run build/$(NAME)_dependent.erc)
 	$(ERN) run tools/build/docs.erc
 
 # Each program of examples/ built with the program on its load path, then run
@@ -406,23 +443,23 @@ stripped = erl -noshell -eval \
 # test runs: emptied first, and removed once the archive is written, with
 # stage/ where nothing else stands in it.
 #
-# Its refusals come first, before make test runs, under make -j too:
-# outside a checkout, where tools/ or .git does not stand, before
-# anything else; a development build of ern, whose version text has -dev or
-# +commit after the version (report §11.7); a PATH that finds no sha256sum,
-# which writes the archive's checksum, and then, where ERL_PRIV names
-# anything, one that finds no strip; a tracked file changed and not
-# committed, or a file the archive would carry that git does not track,
-# ignored or not: one under src/, whose module ern build would compile, a
-# document of DOCS, package.conf, VERSION, the Makefile, the launcher, and
-# the ebin/ and priv/ at the top where ERL_DEPS is empty; another
-# application's priv/ under erl/; and a path ERL_PRIV names that leaves
-# priv/, absolute or through a .. component, or that holds a name that
-# begins with a dot. Once make test has built erl/, and before the stage is
-# written, it refuses an empty ERL_PRIV where erl/NAME has a priv/, one that
-# names a path where it has none or where ERL_DEPS names no application
-# NAME, ERL_DEPS empty among them, and a path it names that the build did
-# not make.
+# Its refusals come first, before make test runs, under make -j too: outside a
+# checkout, where tools/ or .git does not stand, before anything else; a
+# development build of ern, whose version text has -dev or +commit after the
+# version (report §11.7); a PATH that finds no sha256sum, which writes the
+# archive's checksum, and then, where ERL_PRIV names anything, one that finds
+# no strip; a checkout where git does not list the files it tracks, by listed;
+# a tracked file changed and not committed, or a file the archive would carry
+# that git does not track, ignored or not: one under src/, whose module ern
+# build would compile, a document of DOCS, package.conf, VERSION, the
+# Makefile, the launcher, and the ebin/ and priv/ at the top where ERL_DEPS is
+# empty; another application's priv/ under erl/; and a path ERL_PRIV names
+# that leaves priv/, absolute or through a .. component, or that holds a name
+# that begins with a dot. Once make test has built erl/, and before the stage
+# is written, it refuses an empty ERL_PRIV where erl/NAME has a priv/, one
+# that names a path where it has none or where ERL_DEPS names no application
+# NAME, ERL_DEPS empty among them, and a path it names that the build did not
+# make.
 #
 # Where ERL_DEPS names an application, stripped strips each .beam of the
 # stage's ebin/ to what the loader reads and the module's attributes, by
@@ -451,6 +488,7 @@ release:
 	@test -z "$(strip $(ERL_PRIV))" || command -v strip >/dev/null || \
 	    { echo "make release strips the debug information from each .so of priv/ with strip," \
 	        "which is not on PATH"; exit 1; }
+	@$(call listed,release)
 	@changed=$$($(GIT) status --porcelain --untracked-files=no) && \
 	untracked=$$($(GIT) ls-files --others -- src $(DOCS) Makefile VERSION package.conf \
 	    bin/$(NAME) $(if $(ERL_DEPS),,ebin priv)) || exit 1; \
@@ -522,11 +560,11 @@ prefixed = test -z "$(PREFIX_GIVEN)" || \
 	    "of the ern that runs: PREFIX is not taken"; exit 1; }
 
 # Where .git stands, git asked for the files it tracks, which DOCS and
-# SOURCES read, and make install refused where git does not answer, before
-# anything under PREFIX or in the installation is written, the shell's or
-# git's words standing above its line.
+# SOURCES read, and make $(1) refused where git does not answer, before
+# anything is tested, staged or written, the shell's or git's words standing
+# above its line.
 listed = test ! -e .git || $(GIT) ls-files >/dev/null || \
-	{ echo "make install in a checkout asks git which files it tracks, and git did not answer"; exit 1; }
+	{ echo "make $(1) in a checkout asks git which files it tracks, and git did not answer"; exit 1; }
 
 # What make builds, installed: an installation already there replaced
 # whole, so that no module of an older one is left. Before anything under
@@ -558,7 +596,7 @@ listed = test ! -e .git || $(GIT) ls-files >/dev/null || \
 install: $(if $(PREFIX_GIVEN),,all)
 ifeq ($(LIBRARY),yes)
 	@$(prefixed)
-	@$(listed)
+	@$(call listed,install)
 	@$(privs)
 	@$(carried)
 	@if test -e .git; then \
@@ -574,7 +612,7 @@ ifeq ($(LIBRARY),yes)
 	    echo "$(ERN) install ." && $(ERN) install .; \
 	fi
 else
-	@$(listed)
+	@$(call listed,install)
 	@test -f build/$(NAME).erc || \
 	    { echo "build/$(NAME).erc is not there: make builds it from src/$(NAME).ern"; exit 1; }
 	@if test -e $(TREE) || test -L $(TREE); then \

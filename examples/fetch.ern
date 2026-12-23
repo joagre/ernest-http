@@ -391,8 +391,8 @@ fn counted(count : Int, noun : String) : String = {
 // Why the connection over TLS was not made. `connectTls` reads the file of
 // certificates before it dials. Where the file cannot be read or holds no
 // certificate, it answers `Other` with the file's name and what is wrong,
-// `ca.pem: NotFound`. Otherwise the error is what the dial or the handshake
-// met (report Appendix E.18).
+// `ca.pem: no such file or directory`. Otherwise the error is what the dial
+// or the handshake met (report Appendix E.18).
 fn connectErrorText(error : Io.Error, target : Target, caFile : Path) : String =
     match error {
         Io.Other(text) when String.startsWith(text, "\{caFile}: ") ->

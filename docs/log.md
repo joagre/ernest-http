@@ -243,3 +243,11 @@ Built again from clean, the module's 155 cases pass, both examples run, and the 
 ## Five lines answered by Ernest 0.16.0
 
 *2026-12-23.* Ernest 0.16.0 closes ernest-language/ernest#106 to #110, and the five lines of `language_feedback.md` go, each verdict checked on the installation. #106: under a manifest written for 0.17.0, `ern format` refuses in the floor's words. #107: `ern format --check` says a module is not in the layout, and how to lay it out, on standard error. #108: `Json.errorText` quotes ``unexpected `1e999` `` as the text writes it, and `'<'` as `Io.show` writes a `Char`. #109: the guide's §9.6 says how a checkout stands in for a package. #110: a link at another version is refused with `change the entry to 0.3.0 to build the link`.
+
+## The known issues read for 0.4.0
+
+*2026-12-23.* At the user's word, every line of `known_issues.md` was read against the code at `bab0b49`. Two go, true of nothing here, as the template's session agreed of *A run by hand*. A port program under `priv/` is carried with its debug information, but Http has no `priv/` and `ERL_PRIV` is empty. A `CC` given on make's command line reaches the Erlang application's make, but `erl/http` compiles no C. Each comes back if Http gains a `priv/` or C.
+
+Seven stand. The `Set-Cookie` writer stays, since a header's value already refuses a carriage return, a line feed and U+0000, and a writer would need a type of RFC 6265's attributes that a server's own id does not: principle 5 decided it. The parse count stays, since counting would open the header lines' parser to the tests alone. A response that runs to the close stays, met only by a server streaming to an HTTP/1.0 client. The four lines of the template's tools stand until the template mends them, and its session was told.
+
+The reading of 0.16.0's notes found `examples/fetch.ern`'s comment on `connectTls` quoting `ca.pem: NotFound`. A run on 0.16.0 answers `ca.pem: no such file or directory`, and the comment quotes that.

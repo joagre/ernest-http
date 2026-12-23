@@ -4,17 +4,17 @@ Each release's note, newest first, from the first release on. Between releases t
 
 ## 0.4.0, 2026-12-23
 
-Http brought to Ernest 0.16.0, its module unchanged from 0.3.0 but for its doc comments, the module's own now written `//!`.
+Http brought to Ernest 0.16.0, its module unchanged from 0.3.0 but for its doc comments: the module's doc block is written `//!`, and two examples are laid out as 0.16.0's `ern format` lays them.
 
 **Moving from 0.3.0.** What a program that uses it, or a checkout of it, changes:
 
-- A program installs `ern 0.16.0`, the release `package.conf` names, and changes as Ernest's notes say, `share/doc/ernest/CHANGES.md` in Ernest's installation: README, *Building*.
-- A checkout whose top `ebin/` an earlier `sudo env PATH="$PATH" make install` left to root is mended once by `sudo rm -r ebin` at the checkout's top, after which `make` lays it out again as yours.
+- A program that uses Http needs `ern 0.16.0`, the release Http's `package.conf` names, and changes as the 0.16.0 section of `share/doc/ernest/CHANGES.md` in Ernest's installation says: README, *Installing*.
+- A checkout whose top `ebin/` an earlier `sudo env PATH="$PATH" make install` left to root, where `make clean` stops with `Permission denied`, is mended once by `sudo rm -r ebin` at the checkout's top, after which `make` lays it out again as yours.
 
 The other changes, each where it is read:
 
 - `sudo env PATH="$PATH" make install` after `make` in a checkout leaves the checkout's files yours, where it left the top `ebin/` to root and the next `make` failed: README, *Building*.
-- `make format` lays the modules out in the unpacked archive too, where it stopped at the `tools/` the archive does not carry: README, *Building*'s table, whose `make format` line is not marked "in a checkout".
+- `make format` lays the modules out in the unpacked archive too, where it stopped at the `tools/` the archive does not carry: README, *Building*.
 
 ## 0.3.0, 2026-12-20
 

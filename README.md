@@ -4,7 +4,7 @@
 
 Http is a library for [Ernest](https://ernest-lang.org) of HTTP/1.1's messages as RFC 9112 writes them, for a server or a client over `Tcp`. It reads a request's or a response's head, from bytes or from a socket, and the body after it, and it writes a head and a body. Beside them it reads a request's target and its cookies, and has RFC 9110's dates and status phrases. It is the package `http`, whose one module is `Http`. An Erlang module of its own, `http_head`, reads the heads. The package's archive carries it compiled, and its source is `erl/http/src/http_head.erl` in this repository.
 
-The module's page stands at [ernest-lang.org/packages/ernest-http/http.html](https://ernest-lang.org/packages/ernest-http/http.html), for the release the page names.
+The module's page stands at [ernest-lang.org/packages/ernest-http/http.html](https://ernest-lang.org/packages/ernest-http/http.html). The page names its release, and `make doc` writes this checkout's under `build/doc/`.
 
 A client's exchange, from [`examples/web_server.ern`](examples/web_server.ern): it writes the request, then reads the response's head and its body. The head's read may take bytes past the head, and the body's read begins with them. Its own server sends no interim response of status 1xx, and `readResponse`'s example on the module's page reads past one.
 
@@ -26,7 +26,7 @@ fn exchange(socket : Address(Tcp.SocketMsg),
 }
 ```
 
-Begin with the module's page, which `man Ernest.Http` shows once the package is installed and `make doc` writes under `build/doc/`, and the two programs of [`examples/`](examples/). One is a web server with sessions, which a person visits with `curl`, or a client of its own does. The other is a client that fetches a JSON document over HTTPS, or one its own server sends in chunks. This repository was begun from [`ernest-template`](https://github.com/ernest-language/ernest-template).
+Begin with the module's page, which `man Ernest.Http` shows once the package is installed, and the two programs of [`examples/`](examples/). One is a web server with sessions, which a person visits with `curl`, or a client of its own does. The other is a client that fetches a JSON document over HTTPS, or one its own server sends in chunks. This repository was begun from [`ernest-template`](https://github.com/ernest-language/ernest-template).
 
 ## Installing
 
@@ -50,9 +50,7 @@ The archive carries the module's pages: `docs/modules/http.md`, in CommonMark, a
 
 ## Building
 
-It needs [Ernest](https://ernest-lang.org) on your `PATH`: the release this repository's `package.conf` names, or a later one. Before Ernest's 1.0 a later release may refuse the program, and the program is then brought to that release. In a checkout, `make test`, `make install` and `make release` need git too, and `make release` needs `sha256sum`.
-
-An `ern` older than the release `package.conf` names stops each target below that builds the program. An older `ern` from 0.14.0 on stops at `ern unpack`, so `make lib` stops too. An older `ern` from 0.11.0 to 0.13.0 passes `make lib` and stops at `ern build`. Each stops with a line that names both releases. An `ern` before 0.11.0 stops with `ern: no job unpack`. With an `ern` before 0.16.0, `make format` lays out each module it reads in that `ern`'s layout. It leaves one it does not read as it stands, writes the error, and fails. `ERN=path/to/ern make` names another `ern`, and its directory stands first on `PATH` for everything the build starts.
+It needs [Ernest](https://ernest-lang.org) on your `PATH`: the release this repository's `package.conf` names, or a later one. Before Ernest's 1.0 a later release may refuse the program: use the release `package.conf` names until a release of the program names the later one. `ERN=path/to/ern make` names another `ern`, and its directory stands first on `PATH` for everything the build starts. In a checkout, `make test`, `make install` and `make release` need git too, and `make release` needs `sha256sum`.
 
 Where only root may write, as under `/usr/local`, run `make` as yourself first, then `sudo env PATH="$PATH" make install`, so that nothing in the checkout is compiled again and its files stay yours. Run `make uninstall` as `sudo env PATH="$PATH" make uninstall`. `env PATH="$PATH"` gives root your `ern` and `erl`, which its own `PATH` may lack. Where you built with `ERN=path/to/ern`, each `sudo` line ends with the same `ERN=path/to/ern`.
 
@@ -65,13 +63,20 @@ make test       # in a checkout: the check of the layout, every module's tests, 
 make examples   # each program of examples/ built and run, what it writes under build/examples/
 make doc        # the module pages under build/doc/, and the manual pages under build/man/man3/
 make format     # lays every module out, as make test checks
-make release    # make test, then the archive, build/http-<version>.tar.gz, and its checksum beside it;
-                # needs a released ern, and every file it carries committed
+make release    # in a checkout: make test, then the archive, build/http-<version>.tar.gz, and its
+                # checksum beside it; needs an ern from a release, not a development build, and every
+                # file it carries committed
 make install    # builds, then enters the library, its manual pages and its license notices
                 # into the installation of the ern that runs, by ern install
 make uninstall  # takes the library and its pages out of that installation, by ern uninstall
 make clean      # removes what the build wrote, and leaves the archives under lib/
 ```
+
+Each target that builds the program stops under an `ern` older than the release `package.conf` names, with a line that names both releases. An `ern` before 0.11.0 stops with `ern: no job unpack`.
+
+`make format` does not stop under an `ern` before 0.16.0. It lays out each module it can parse in that `ern`'s layout, and `make test` then fails its check of the layout. `make format` under the release `package.conf` names lays the modules out again in that release's layout, and `make test` then passes. An `ern` before 0.16.0 leaves a module it cannot parse, such as one that writes a `use`, as it stands, writes the error, and `make format` fails.
+
+In a checkout between releases, `VERSION` still names the last release. `make release` there writes an archive under that release's name with other code, and `make install` enters the build under that release's number.
 
 Http loads nothing beyond Ernest's own libraries and its own Erlang, `erl/http/`, so its `package.conf` names no package. `make lib` runs `ern unpack`, which finds nothing to unpack, and then builds `erl/http/` by its own `make`, which compiles `http_head` with `erlc`. It then lays `http_head` out in `ebin/` at the checkout's top, where the archive holds it. `--libs-dir erl` puts `erl/http/ebin/` on the load path of the tests and the examples.
 
@@ -83,7 +88,7 @@ A dependent can use a checkout in place of the archive, once `make lib` has run 
 
 ## The documents
 
-`src/http.ern` is the library's module, and [`docs/design.md`](docs/design.md) its design; in the repository, `docs/README.md` says what each other document is.
+`src/http.ern` is the library's module, and [`docs/design.md`](docs/design.md) its design; in the repository, `docs/README.md` says what each other document is. [`CHANGES.md`](CHANGES.md) says what each release changes, and what a program that uses the release before changes.
 
 The tests live in the modules they test, which `make test` runs. `tools/` holds the checker of the documents, which `make test` runs last.
 

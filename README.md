@@ -88,7 +88,7 @@ A dependent can use a checkout in place of the archive, once `make lib` has run 
 
 ## The documents
 
-`src/http.ern` is the library's module, and [`docs/design.md`](docs/design.md) its design; in the repository, `docs/README.md` says what each other document is. [`CHANGES.md`](CHANGES.md) says what each release changes, and what a program that uses the release before changes.
+`src/http.ern` is the library's module, and [`docs/design.md`](docs/design.md) its design; in the repository, `docs/README.md` says what each other document is. [`CHANGES.md`](CHANGES.md) says what each release changes, and what a user of the release before must change.
 
 The tests live in the modules they test, which `make test` runs. `tools/` holds the checker of the documents, which `make test` runs last.
 

@@ -18,9 +18,9 @@ The lines stand under headings by what meets them, and a new line goes in its fa
 
 ## The repository's own tests and tools
 
-- **Under `ern` 0.16.0, `tools/docs.ern` reads a table directly under a paragraph's line as the paragraph's text.** Ernest 0.16.0's `Markdown` begins a table only after a blank line or another block (report Appendix G.2), where GitHub draws one, as 0.16.1's does, so the table's words count toward the paragraph's 150 and, on a first reader's page, its last sentence's 35, and a path in it is reported at the paragraph's first line.
+- **Under `ern` 0.16.0, `tools/docs.ern` reads a table directly under a paragraph's line as the paragraph's text.** Ernest 0.16.0's `Markdown` begins a table only after a blank line or another block (report Appendix G.2), where GitHub draws one, as 0.16.1's does, so the table's words count toward the paragraph's 150 and, on a first reader's page, its last sentence's 45, and a path in it is reported at the paragraph's first line.
 - **`tools/docs.ern` reads a module's doc blocks by its lines, not by Ernest's tokens.** A line of a `/* ... */` comment between two `///` runs reads as code and ends the block, where Ernest joins the runs. A `///` or `//!` line inside a block comment, or inside a string that spans lines, is read as a doc line.
 
 ## What `make release` carries
 
-- **A checkout at a path short enough to stand in a compiled file by chance, such as `/b`, is refused for a path it does not carry.** `release` refuses a file of the stage's `ebin/` or `priv/` that holds the path's bytes anywhere, and a short path can stand in a file's code or data.
+- **A checkout at a short path, such as `/http` in a container, may be refused for a path it does not carry.** `release` refuses a file of the stage's `ebin/` or `priv/` that holds the path's bytes anywhere, and a short path can stand in a file's code or data: `/http` stands in `http_head.beam`, which names its source, `erl/http/src/http_head.erl`, from `src/` on. A clone at a longer path does not meet it.

@@ -289,3 +289,15 @@ v0.16.4 reads the template's known issues against Ernest's tracker and Ernest 0.
 *2026-12-25.* Ernest 0.16.1 is published, and `ern 0.16.1` from its archive, its checksum checked, replaces 0.16.0 under this repository's prefix. It closes ernest-language/ernest#120: `Option.toEither(Some(1), "none")` is refused with ``help: the conversion from Option to Either is `Either.fromOption` ``, the line the issue asked for. The line of `language_feedback.md` goes, and the file with it, since it stands from its first line, as the template's own did.
 
 Built again from clean, the module's 155 cases pass on 0.16.1, both examples run, and the dependent builds and runs. No document quotes a text 0.16.1 changes: a fault's line, `Json.RepeatedMember`'s position, a name too long, or a TLS file's refusal. The floor stays 0.16.0, the least release Http builds with, as the template's v0.16.4 keeps it, so the known issue on a table under a paragraph's line stands.
+
+## The template's v0.16.5 to v0.16.7
+
+*2026-12-26.* The repository takes `ernest-template`'s v0.16.5, v0.16.6 and v0.16.7, in their order. `CLAUDE.md`, but for its title and the sentence under it, `docs/full_review.md`, `docs/writing.md`, `tools/docs.ern` and the Makefile, but for its variables, come whole. No principle decided it: the template's files come whole.
+
+v0.16.5 answers the template's issues #66 and #67, from Ernest's session. The session makes each edit that adds no function and no test. A question stops the work until the user answers. A hole that someone could use against a release stays out of the repository until the release that carries its fix. A first reader's sentence is read again past 35 words, and `tools/docs.ern` fails one past 45. No page here changes for it, since each already holds 35.
+
+The tag also mends `make release`, whose search for the checkout's path has read compressed modules, and so found nothing in them, since the template's v0.15.1. The releases 0.3.0 and 0.4.0 were made with that search. The one module of each published archive, read through `gzip`, names no path of a checkout. `make release` ran whole on a clone with this change.
+
+The known issue on a table takes the new measure. The one on a checkout at a short path takes the template's words with an example of Http's own. The template's `/src` stands in a NIF, and Http has none, but `/http` stands in `http_head.beam` as `make release` builds it now, by its source's name, `erl/http/src/http_head.erl` from `src/` on, and the search finds it there. The known issue on a run by hand is still not Http's.
+
+v0.16.6 words two sentences of the README to hold in every copy. *The documents* takes the one on `CHANGES.md`, in place of the wording for a library that v0.16.3 was given here. *Building* leaves out the one on cloning with `--recursive`, as before, since Http has no submodule. v0.16.7 changes one line of `docs/full_review.md`.

@@ -11,7 +11,7 @@ The lines stand under headings by what meets them, and a new line goes in its fa
 ## A head read from a socket
 
 - **No case holds that a head's reader searches each byte for a line feed once.** `lineWithin` searches only the bytes that arrived, so a client that sends a byte at a time costs no search of the whole line for each. A reader that searched the line again at every read would pass every case, since no case can count the searches.
-- **A header's value kept longer than its head keeps the bytes it was read with.** A value of more than 64 bytes is a part of the bytes the reader took from the socket, which stay in memory as long as the value does. A program that keeps such a value of each request, in a store of sessions or a log it gathers, so holds more than the values' sizes say. Ernest's library has no function that promises a copy.
+- **A header's value kept longer than its head keeps the bytes it was read with.** A value of more than 64 bytes is a part of the bytes the reader took from the socket, which stay in memory as long as the value does. A program that keeps such a value of each request, in a store of sessions or a log it gathers, so holds more than the values' sizes say. Ernest's library has no function that promises a copy, which ernest-language/ernest#165 asks for.
 
 ## Writing
 

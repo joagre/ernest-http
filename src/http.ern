@@ -431,7 +431,9 @@ fn firstLine(reading : HeadReading, bytes : Bytes) : Either(SocketError, #(Bytes
 // bytes a line that begins as the bytes do may take, and `error` is the
 // refusal of a longer one, which comes once the bytes leave no room for the
 // line feed. The first `searched` bytes hold no line feed, so each byte is
-// searched for one once, however the bytes come.
+// searched for one once, however the bytes come. The line is a copy, since a
+// part of a `Bytes`, and a `String` made of it, keeps the whole in memory: a
+// value kept from a head would otherwise keep all that was read with it.
 fn lineWithin(reading : HeadReading,
               bytes : Bytes,
               searched : Int,
@@ -440,7 +442,8 @@ fn lineWithin(reading : HeadReading,
     match Bytes.indexOf(Bytes.drop(bytes, searched), <<'\n':utf8>>) {
         Some(index) when searched + index < room(bytes) -> {
             let end = searched + index + 1;
-            Right(#(Bytes.slice(bytes, 0, end), Bytes.drop(bytes, end)))
+            let line = Bytes.repeat(Bytes.slice(bytes, 0, end), 1);
+            Right(#(line, Bytes.drop(bytes, end)))
         }
       | None when Bytes.isEmpty(bytes) || Bytes.size(bytes) < room(bytes) -> {
             let more <- reading.more(bytes);
@@ -734,6 +737,10 @@ fn tokenSize(bytes : Bytes, size : Int) : Int =
 /// limits, though no line feed comes after them. `readRequest` never answers
 /// `Protocol(BodyTooLarge)`, which a body's read alone finds.
 ///
+/// Whether a request of HTTP/1.1 carries one `Host` header, without which RFC
+/// 9112, section 3.2 has a server answer 400, is the server's to check:
+/// `headers(request.headers, "Host")` gives every one it carries.
+///
 /// ### Examples
 ///
 /// A server's handler, given the socket of a connection, that reads one
@@ -761,17 +768,20 @@ export fn readRequest(socket : Address(Tcp.SocketMsg),
 ///
 /// A response of status 1xx is an interim one, which a server may send
 /// before its final response. A client that reads one reads again for the
-/// response after it, given the bytes this read answers as `carried`.
+/// response after it, given the bytes this read answers as `carried`. After
+/// a 101 it does not, since the connection then carries another protocol.
 ///
 /// ### Examples
 ///
-/// A client that asks for a page and reads the final response, past each
-/// interim one, every head read by one deadline, and its body, which may
-/// run to the connection's close. It runs under `Process.run`, whose
-/// process closes the socket as it ends, after a `Left` at any step too:
+/// A client that asks for a page, and answers the response's status and its
+/// body, which may run to the connection's close. `finalResponse` reads past
+/// the interim responses, every head by one deadline. At a 101, and after 10
+/// interim responses, it answers the response it holds, whose status the
+/// caller sees. The client runs under `Process.run`, whose process closes
+/// the socket as it ends, after a `Left` at any step too:
 ///
 /// ```ernest
-/// fn fetch() : Either(Http.SocketError, Bytes) = {
+/// fn fetch() : Either(Http.SocketError, #(Int, Bytes)) = {
 ///     let socket <- Either.mapLeft(Tcp.connect("example.com", 80, 5000), Http.Socket);
 ///     let request =
 ///         Http.Request(method = "GET",
@@ -779,20 +789,21 @@ export fn readRequest(socket : Address(Tcp.SocketMsg),
 ///                      version = Http.http11,
 ///                      headers = [Http.Header(name = "Host", value = "example.com")]);
 ///     let _ <- Http.writeRequest(socket, request, <<>>, 5000);
-///     let #(response, carried) <- finalResponse(socket, <<>>, Clock.monotonic() + 10000);
+///     let #(response, carried) <- finalResponse(socket, <<>>, 10, Clock.monotonic() + 10000);
 ///     let #(body, _) <- Http.readResponseBody(socket, carried, response, 1000000, 10000);
-///     Right(body)
+///     Right(#(response.status, body))
 /// }
 ///
 /// fn finalResponse(socket : Address(Tcp.SocketMsg),
 ///                  carried : Bytes,
+///                  interimLeft : Int,
 ///                  deadline : Int) : Either(Http.SocketError, #(Http.Response, Bytes)) = {
 ///     let ms = deadline - Clock.monotonic();
 ///     let #(response, carried) <- Http.readResponse(socket, carried, Http.defaultLimits, ms);
-///     if response.status < 200 then
-///         finalResponse(socket, carried, deadline)
-///     else
+///     if response.status >= 200 || response.status == 101 || interimLeft == 0 then
 ///         Right(#(response, carried))
+///     else
+///         finalResponse(socket, carried, interimLeft - 1, deadline)
 /// }
 ///
 /// Process.run(fetch)
@@ -3365,6 +3376,37 @@ let values =
                                                             value = "caf\u{e9}: \u{7f}")])))
               })
 
+// A process that holds the text, and nothing else, until it is asked for it.
+fn keep(text : String) : Unit receiving Reply(String) =
+    receive {
+        reply -> answer(reply, text)
+    }
+
+// design §5: each text of a head is kept by a process of its own, whose memory
+// counts whole each binary the process holds a part of (report Appendix E.21).
+// Each is longer than 64 bytes, up to which the host copies a part by itself.
+let textsAlone =
+    Test.Case(name = "a text kept from a head holds no memory of what was read with it",
+              run = fn() = {
+                  let text = String.repeat("a", 80);
+                  let read =
+                      "\{text} /\{text} HTTP/1.1\r\n\{text}: \{text}\r\n\r\n"
+                          <> String.repeat("b", 1000000);
+                  let texts = match requestOf(read) {
+                      Some(Request(=method, =target, headers = [Header(=name, =value)])) ->
+                          [method, target, name, value]
+                    | _ ->
+                          []
+                  };
+                  let isSmall = fn(text : String) = {
+                      let keeper = Process.fromAddress(spawn(fn() = keep(text)));
+                      let status = Process.status(keeper);
+                      kill(keeper);
+                      Option.map(status, fn(status) = status.memory < 100000)
+                  };
+                  Test.equal(List.map(texts, isSmall), List.repeat(Some(true), 4))
+              })
+
 // design §10: each error in its words, the four constructors in their order.
 let errorWords =
     Test.Case(name = "an error is in its words",
@@ -4970,6 +5012,20 @@ let limitBelowZero =
                    #(List.repeat(Left(Protocol(BodyTooLarge)), 4),
                      List.repeat(Right(#(<<>>, <<>>)), 4)))
     })
+
+// design §9
+let limitBodiless =
+    Test.Case(name = "a response of status 204 is read as no body under a limit below 0",
+              run = fn() =
+                  Test.equal(served([],
+                                    StaysOpen,
+                                    fn(socket) =
+                                        readResponseBody(socket,
+                                                         String.toUtf8("abc"),
+                                                         Response(..answered([]), status = 204),
+                                                         -1,
+                                                         1000)),
+                             Right(Right(#(<<>>, String.toUtf8("abc"))))))
 
 // design §9: a chunked body is refused as soon as the bytes read cannot fit
 // the limit. Beside the bytes read stands the size of the shortest body that

@@ -377,3 +377,25 @@ C25 to C27: five pieces of code that no answer needed are gone, and the function
 IANA's registry of status codes was read again on this day: `reason` gives each of its 60 phrases, and 104 is still registered for a time only.
 
 Ernest dropped ernest-language/ernest#167, a `Bytes.all`: `List.all` over `Bytes.toList` says it in a line, and a loop over a pattern is the fast form. The verdict is agreed, and its line goes. #169 is new: over TLS a reset loses the bytes that came right before it.
+
+## The examples as a reader copies them
+
+*2026-12-28.* S4, C1 and D2: `web_server.ern` took the limit of open files for the end of its listener, logged it and ended with status 0. The limit passes as connections close, so it now waits a second and accepts again, as Ernest's guide does, and any other error ends it with status 1. A cap on its connections was weighed and not made: it would double the example, and its opening comment says that a server that faces a network needs one. Principle 1 decided, and the user.
+
+S7, S8 and C7: the store took any id a client sent and had no bound. It now gives the ids itself, and begins anew at 10,000 sessions, as it does every ten minutes. The price is that a flood of new visitors resets every count. C8: the server closed with bytes unread, and a client still sending met a reset in place of its response. It now reads on for at most two seconds before it closes, so a client that waits for the server to close first waits those seconds.
+
+S6 and C15: `fetch.ern` wrote a server's texts to the terminal as they came, and now writes each by `Io.show`. S17: it read any number of interim responses, and past a 101. It stops at a 101 and after ten, as `readResponse`'s example on the page now does, and says that no final response came. D6: its report is written once the fetch has succeeded, which is all that `Fs.write` promises.
+
+K1 and K5: both opening comments gave commands that Ernest 0.17 refuses within a package, and sent the reader of one file to `docs/design.md`. They now give the two ways that work, each tried in a clone, in the unpacked archive and in an installation, and name `man Ernest.Http`.
+
+S18: whether an HTTP/1.1 request carries one `Host` is the server's to check, and `readRequest`'s page says so.
+
+## A head's texts copied
+
+*2026-12-28.* Found as the first build was read back: a part of a `Bytes`, and a `String` made of it, keeps the whole in memory, so a cookie's value of more than 64 bytes kept in a store kept all that was read with it. It stood first as a known issue, since no function of Ernest's was said to copy. Ernest answered ernest-language/ernest#165 with `Bytes.repeat(part, 1)`, and `lineWithin` now copies each line of a head where it cuts it, the one place every line passes. 2,000 values, each read with 500,000 bytes, held 1,066 MB and hold nothing beyond the runtime's own memory now. A browser's head takes 11 microseconds as before.
+
+## The README and the note after the review
+
+*2026-12-28.* K3 and D8: two lines of the note sent a reader to the README for the archive's owner, which it did not say. *Installing* says it now. It also gives the steps of a manifest one by one (K11), and no longer says that the programs of `examples/` run where they stand. D9: `make format` needs git too. K2: `VERSION` held 0.4.0 between releases, so that a checkout called itself the published release. It takes `-dev` from the commit after this release's tag on, as the template has it. K6: the note says that its `§` is the design's. K12, K13, K15 and K16 are mended in place.
+
+D27: the README says where a security hole is reported, since the archive carries no `SECURITY.md`. The template has it in its next tag, ernest-language/ernest-template#70. D26 was answered by the template before, its #50.

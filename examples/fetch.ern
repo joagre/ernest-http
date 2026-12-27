@@ -15,8 +15,8 @@
 //
 // Called with a path, it runs itself: the URL is a server's of its own,
 // which listens on the loopback, on a port the system gives, serves one
-// connection over plain HTTP, and sends a small document in chunks, and the
-// report is written to the file named, whole or not at all.
+// connection over plain HTTP, and sends a small document in chunks. The
+// report is written to the file named once the fetch has succeeded.
 //
 // A failure is a line on standard error and the status 1. Run with other
 // arguments, it says how it is called and ends with status 2.
@@ -39,16 +39,18 @@
 //   socket is then written and read as any other, as is one a listener of
 //   `Tcp.listenTls` accepts (report Appendix E.18).
 // - The request is written by `Http.writeRequest`, the response's head is
-//   read by `Http.readResponse`, again past each interim response of status
+//   read by `Http.readResponse`, again past an interim response of status
 //   1xx, and its body by `Http.readResponseBody` from the bytes the head's
-//   read took past the head, the chunked coding decoded (`docs/design.md`,
-//   §8, §9, §11).
+//   read took past the head, the chunked coding decoded (`man Ernest.Http`).
 // - The server writes a head that names `Transfer-Encoding: chunked` by
 //   `Http.writeResponse` with an empty body, then each chunk by
 //   `Http.writeChunk`, and the last chunk by `Http.writeChunk` of no bytes
-//   (`docs/design.md`, §11).
+//   (`man Ernest.Http`).
 // - `Json.parse` reads the body's text into a `Json.Value`, which `shape`
 //   takes apart by its constructors (libs/json, report Appendix G.6).
+// - A text of the server's is written by `Io.show`, which escapes its control
+//   characters, its line breaks and its bidirectional controls, so that it
+//   neither commands the terminal nor passes for a line of the report.
 // - Each step that can fail answers an `Either` of a line to write, and
 //   `<-` gives up at the first `Left` (report §5.5, §7.1); `Os.arguments`
 //   is the command line, and `Os.exit` ends the program with a status
@@ -57,18 +59,22 @@
 //   socket it opens, so the socket closes as the process ends, at a `Left`
 //   that gives up as on success (report Appendix E.18, E.21).
 //
-// With the package installed into Ernest, by `ern install` of its archive
-// or by `make install` in a checkout,
-// run it from this directory, with the machine's certificates:
+// From the top of a checkout or of the unpacked archive, run it with the
+// machine's certificates, which Debian keeps at the path here:
+//
+//     ern build src
+//     ern build --source-root examples --build-root examples/build --load-path build examples
+//     ern run --load-path build examples/build/fetch.erc \
+//         https://httpbin.org/json /etc/ssl/certs/ca-certificates.crt
+//
+// Or, with the package installed by `ern install`, copy this file to a
+// directory outside any package, and there:
 //
 //     ern build fetch.ern
 //     ern run fetch.erc https://httpbin.org/json /etc/ssl/certs/ca-certificates.crt
 //
-// or have it run itself:
-//
-//     ern run fetch.erc shape.txt
-//
-// In a checkout, `make examples` runs it so and writes
+// Either `ern run` with a path in place of the two arguments, `shape.txt`, has
+// it run itself. In a checkout, `make examples` runs it so and writes
 // build/examples/fetch.txt.
 //
 
@@ -207,33 +213,43 @@ fn fetch(url : String, caFile : Option(Path)) : Either(String, #(Http.Response, 
         Either.mapLeft(Http.writeRequest(socket, request, <<>>, 10000),
                        fn(error) = "cannot send the request: " <> socketErrorText(error));
     let #(response, carried) <-
-        Either.mapLeft(finalResponse(socket, <<>>, Clock.monotonic() + 10000),
+        Either.mapLeft(finalResponse(socket, <<>>, mostInterim, Clock.monotonic() + 10000),
                        fn(error) = "cannot read the response's head: " <> socketErrorText(error));
+    let _ <- if response.status < 200 then
+        Left("the server sent no final response")
+    else
+        Right(Unit);
     let #(body, _) <-
         Either.mapLeft(Http.readResponseBody(socket, carried, response, bodyLimit, 30000),
                        fn(error) = "cannot read the response's body: " <> socketErrorText(error));
     Right(#(response, body))
 }
 
+// The most interim responses read past.
+let mostInterim = 10
+
 // The final response's head, and the bytes read after it. A server may send
 // interim responses, of status 1xx, before it, and each is read and passed
-// over. Each read starts on the bytes the read before took past its head.
-// The deadline, on the monotonic clock, bounds the whole series: each read
-// is given what is left of it, and where nothing is, the read answers
-// `Socket(Timeout)` (`docs/design.md`, §8).
+// over, `interimLeft` of them at most. An interim response past those, or a
+// 101, after which the connection carries another protocol, is answered in
+// the final one's place. Each read starts on the bytes the read before took
+// past its head. The deadline, on the monotonic clock, bounds the whole
+// series: each read is given what is left of it, and where nothing is, the
+// read answers `Socket(Timeout)` (`readResponse`, `man Ernest.Http`).
 fn finalResponse(socket : Address(Tcp.SocketMsg),
                  carried : Bytes,
+                 interimLeft : Int,
                  deadline : Int) : Either(Http.SocketError, #(Http.Response, Bytes)) = {
     let ms = deadline - Clock.monotonic();
     let #(response, carried) <- Http.readResponse(socket, carried, Http.defaultLimits, ms);
-    if response.status < 200 then
-        finalResponse(socket, carried, deadline)
-    else
+    if response.status >= 200 || response.status == 101 || interimLeft == 0 then
         Right(#(response, carried))
+    else
+        finalResponse(socket, carried, interimLeft - 1, deadline)
 }
 
 // The most bytes of the response's body.
-let bodyLimit = 10000000
+let bodyLimit = 1000000
 
 // A socket to the target, opened plainly or over TLS as its URL's scheme
 // says, the server's certificate checked against the certificates in the
@@ -316,7 +332,10 @@ fn report(response : Http.Response, body : Bytes) : Either(String, List(String))
 
 // The status, the content type and the size.
 fn summary(response : Http.Response, body : Bytes) : List(String) = {
-    let contentType = Option.withDefault(Http.header(response.headers, "Content-Type"), "none");
+    let contentType = match Http.header(response.headers, "Content-Type") {
+        Some(text) -> Io.show(text)
+      | None -> "none"
+    };
     ["status: " <> statusText(response.status),
      "content type: \{contentType}",
      "body: " <> counted(Bytes.size(body), "byte")]
@@ -347,15 +366,14 @@ fn shape(value : Json.Value) : List(String) =
         Json.Object(members) ->
             ("an object of " <> counted(Map.size(members), "member") <> ":")
                 :: List.map(List.sortBy(Map.toList(members), fn(#(name, _)) = name),
-                            fn(#(name, member)) = {
-                                let described = kind(member);
-                                "  \{name}: \{described}"
-                            })
+                            fn(#(name, member)) = "  " <> Io.show(name) <> ": " <> kind(member))
       | Json.Array(elements) ->
             ("an array of " <> counted(List.size(elements), "element") <> ", of kinds:")
                 :: List.map(List.unique(List.map(elements, kindName)), fn(name) = "  \{name}")
+      | Json.Text(text) ->
+            [kindName(value) <> ": " <> Io.show(text)]
       | scalar ->
-            [kindName(scalar) <> ": " <> String.trimEnd(Json.format(scalar))]
+            [kindName(scalar) <> ": " <> Json.encode(scalar)]
     }
 
 // The value's kind, an object's and an array's with their sizes.

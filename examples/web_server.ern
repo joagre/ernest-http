@@ -5,7 +5,9 @@
 // counts its visits. It runs in two ways.
 //
 // Called with no argument, it listens on 127.0.0.1:8080 and serves until it
-// is stopped, for a person to visit from a second terminal.
+// is stopped, for a person to visit from a second terminal. It puts no cap on
+// its connections. A server that faces a network needs one, since each
+// connection takes a process, an open file and memory.
 //
 // Called with a path, it runs itself. The server listens on the loopback,
 // on a port the system gives. A client of its own visits it once without a
@@ -26,34 +28,42 @@
 // - The request is read from the socket by `Http.readRequest`, its session's
 //   cookie by `Http.cookie` from every `Cookie` header it carries, and the
 //   response written by `Http.writeResponse`, which adds its
-//   `Content-Length` and its status's phrase (`docs/design.md`, §7, §8,
-//   §11). A `HEAD` request gets the head a `GET` would, with no body, its
-//   `Content-Length` given among the headers, since the writer would count
-//   the empty body (RFC 9110 §9.3.2).
+//   `Content-Length` and its status's phrase (`man Ernest.Http`). A `HEAD`
+//   request gets the head a `GET` would, with no body, its `Content-Length`
+//   given among the headers, since the writer would count the empty body
+//   (RFC 9110 §9.3.2).
 // - The client writes its request by `Http.writeRequest`, reads the
 //   response's head by `Http.readResponse` and its body by
 //   `Http.readResponseBody`, finds the cookie by `Http.header`, and names
-//   the status by `Http.reason` (`docs/design.md`, §5, §8, §9, §11).
+//   the status by `Http.reason` (`man Ernest.Http`).
 // - A session id is sixteen bytes drawn at random, which a client cannot
-//   guess (libs/crypto, report Appendix G.9).
+//   guess (libs/crypto, report Appendix G.9). The store gives a fresh one
+//   for an id it does not hold, so a client cannot choose its own.
 // - The session store forgets its sessions every ten minutes, by an alarm
-//   it sets itself (Clock, report Appendix E.15).
+//   it sets itself (Clock, report Appendix E.15), and at 10,000 of them.
 // - The acceptor waits without a limit, `Tcp.acceptForever`, and closing
-//   the listener stops it, its accept answering `Left(Io.Closed)` (report
+//   the listener stops it, its accept answering `Left(Io.Closed)`. At the
+//   limit of open files it waits a second and accepts again (report
 //   Appendix E.18).
+// - The server reads what the client still sends before it closes a
+//   connection, since a close with bytes unread can cost the client the
+//   response (report Appendix E.18).
 //
-// With the package installed into Ernest, by `ern install` of its archive
-// or by `make install` in a checkout,
-// run it from this directory, and visit it from a second terminal:
+// From the top of a checkout or of the unpacked archive, run it and visit it
+// from a second terminal:
+//
+//     ern build src
+//     ern build --source-root examples --build-root examples/build --load-path build examples
+//     ern run --load-path build examples/build/web_server.erc
+//     curl -c jar -b jar http://127.0.0.1:8080/
+//
+// Or, with the package installed by `ern install`, copy this file to a
+// directory outside any package, and there:
 //
 //     ern build web_server.ern
 //     ern run web_server.erc
-//     curl -c jar -b jar http://127.0.0.1:8080/
 //
-// or have it run itself:
-//
-//     ern run web_server.erc visits.txt
-//
+// Either `ern run` with a path after it, `visits.txt`, has it run itself.
 // In a checkout, `make examples` runs it so and writes
 // build/examples/web_server.txt.
 //
@@ -63,7 +73,8 @@
 //
 
 type SessionMsg =
-    Visit(id : SessionId, reply : Reply(Int)) // the session's visits, this one counted
+    Visit(id : Option(SessionId), // the one the client sent
+          reply : Reply(#(SessionId, Int))) // the session's id and its visits, this one counted
   | Forget
 
 type SessionId = SessionId(Bytes)
@@ -102,8 +113,7 @@ fn serve() : Either(String, Unit) = {
     let listener <- listen(8080);
     let sessions = spawn(fn() = sessionStore());
     Io.println("listening on 127.0.0.1:8080");
-    acceptor(sessions, listener);
-    Right(Unit)
+    acceptor(sessions, listener)
 }
 
 // The server started on a free port of the loopback, visited three times,
@@ -112,7 +122,7 @@ fn serveAndVisit(path : Path) : Either(String, Unit) = {
     let sessions = spawn(fn() = sessionStore());
     let listener <- listen(0);
     let port <- Either.mapLeft(Tcp.port(listener), fn(error) = "no port: " <> Io.errorText(error));
-    let _ = spawn(fn() = acceptor(sessions, listener));
+    let _ = spawn(fn() = finish(acceptor(sessions, listener)));
     let visited = visits(port);
     Tcp.closeListener(listener);
     let lines <- visited;
@@ -138,20 +148,39 @@ fn sessionStore() : Unit receiving SessionMsg = {
     store(Map.empty)
 }
 
+// The most sessions the store holds, which bounds its memory. The next new
+// session begins it anew, so a flood of new visitors resets every count.
+let mostSessions = 10000
+
+// A visit counted under the id the client sent where the store holds it, and
+// otherwise under a fresh one, so that no client chooses its id.
 fn store(counts : Map(SessionId, Int)) : Unit receiving SessionMsg =
     receive {
         Visit(=id, =reply) -> {
-            let visits = Option.withDefault(Map.get(counts, id), 0) + 1;
-            answer(reply, visits);
+            let #(counts, id, visits) = match held(counts, id) {
+                Some(#(id, visits)) -> #(counts, id, visits + 1)
+              | None when Map.size(counts) < mostSessions -> #(counts, freshSessionId(), 1)
+              | None -> #(Map.empty, freshSessionId(), 1)
+            };
+            answer(reply, #(id, visits));
             store(Map.put(counts, id, visits))
         }
       | Forget ->
             sessionStore()
     }
 
+// The id and its session's visits, where the store holds it.
+fn held(counts : Map(SessionId, Int), id : Option(SessionId)) : Option(#(SessionId, Int)) = {
+    let id <- id;
+    let visits <- Map.get(counts, id);
+    Some(#(id, visits))
+}
+
 // The acceptor: one handler process per connection, until the listener
-// closes.
-fn acceptor(sessions : Address(SessionMsg), listener : Address(Tcp.ListenerMsg)) : Unit =
+// closes. The limit of open files passes as connections close, so there it
+// waits and accepts again. Any other error ends the program.
+fn acceptor(sessions : Address(SessionMsg),
+            listener : Address(Tcp.ListenerMsg)) : Either(String, Unit) =
     match Tcp.acceptForever(listener) {
         Right(socket) -> {
             // the handler owns its connection, which ends with it
@@ -159,34 +188,45 @@ fn acceptor(sessions : Address(SessionMsg), listener : Address(Tcp.ListenerMsg))
             Tcp.give(socket, Process.fromAddress(handler));
             acceptor(sessions, listener)
         }
+      | Left(Io.AtLimit(_) as error) -> {
+            Io.log("cannot accept: " <> Io.errorText(error));
+            Clock.sleep(1000);
+            acceptor(sessions, listener)
+        }
       | Left(Io.Closed) ->
-            Unit
+            Right(Unit)
       | Left(error) ->
-            Io.log("cannot accept: " <> Io.errorText(error))
+            Left("cannot accept: " <> Io.errorText(error))
     }
 
 // One process per connection: reads a request, writes a response, closes.
+// It closes whether the client took the response or not.
 fn handle(sessions : Address(SessionMsg), socket : Address(Tcp.SocketMsg)) : Unit =
     match Http.readRequest(socket, <<>>, Http.defaultLimits, 5000) {
         Right(#(request, _)) -> {
-            let id = match Option.andThen(Http.cookie(request.headers, "sid"), parseSessionId) {
-                Some(found) -> found
-              | None -> freshSessionId()
-            };
-            let visits = Address.callForever(sessions, fn(reply) = Visit(=id, =reply));
+            let sent = Option.andThen(Http.cookie(request.headers, "sid"), parseSessionId);
+            let #(id, visits) = Address.callForever(sessions, fn(reply) = Visit(id = sent, =reply));
             let body = String.toUtf8("Visit number \{visits}");
-            let setCookie = "sid=" <> sessionIdText(id) <> "; path=/";
-            let headers = Http.Header(name = "Set-Cookie", value = setCookie) :: closingHeaders();
+            let headers = sessionCookie(id) :: closingHeaders();
             let _ = respond(socket, request.method, response(200, headers), body);
-            Tcp.close(socket)
+            closeAfterReading(socket, Clock.monotonic() + 2000)
         }
       | Left(Http.Protocol(_)) -> {
-            // the connection is closed whether the far end took it or not
             let _ = Http.writeResponse(socket, response(400, closingHeaders()), <<>>, 5000);
-            Tcp.close(socket)
+            closeAfterReading(socket, Clock.monotonic() + 2000)
         }
       | Left(Http.Socket(_)) ->
             Tcp.close(socket) // no whole request arrived in time
+    }
+
+// The connection closed once the client has closed its end, or at the
+// deadline. What the client still sends, a body or the rest of a refused
+// request, is read and dropped: a close with bytes unread resets the
+// connection, and the client can lose the response (report Appendix E.18).
+fn closeAfterReading(socket : Address(Tcp.SocketMsg), deadline : Int) : Unit =
+    match Tcp.read(socket, deadline - Clock.monotonic()) {
+        Right(_) -> closeAfterReading(socket, deadline)
+      | Left(_) -> Tcp.close(socket)
     }
 
 // The response and its body written, or, to a `HEAD` request, the head a
@@ -298,6 +338,14 @@ fn closingHeaders() : List(Http.Header) =
 //
 // Session ids
 //
+
+// The header that sets the session's cookie, for every path. `HttpOnly` hides
+// it from a page's scripts, and `SameSite=Lax` keeps it from what another
+// site's page sends, but for a link followed. A server over TLS adds `Secure`.
+fn sessionCookie(id : SessionId) : Http.Header = {
+    let text = sessionIdText(id);
+    Http.Header(name = "Set-Cookie", value = "sid=\{text}; Path=/; HttpOnly; SameSite=Lax")
+}
 
 // Sixteen bytes from the host's strong random source.
 fn freshSessionId() : SessionId =

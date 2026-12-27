@@ -72,6 +72,8 @@ A first line or a header line of any other form is `Malformed`, answered once th
 
 `LineTooLong` is a first line past `limits.line` bytes. `HeadersTooLarge` is a header past `limits.line` bytes, its folds counted with it, header lines past `limits.headers` bytes together, or more headers than `limits.headerCount`. A limit in bytes counts a line's ending. A head is refused as soon as its bytes cannot fit the limits, before a line feed comes. A `line` below 1 lets no line in, and a `headers` or a `headerCount` below 1 no header. `defaultLimits` is `Limits(line = 8192, headers = 65536, headerCount = 100)`.
 
+What a head holds as text is a copy of its line's bytes, so that a value a program keeps holds no memory of what was read with its line.
+
 `header(headers, name)` is the first value under the name, compared in any case of the letters `A` to `Z`, and `headers(headers, name)` every value under it, in order.
 
 ## 6. The target and the file path

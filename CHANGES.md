@@ -1,6 +1,6 @@
 # Changes
 
-Each release's note, newest first, from the first release on. Between releases, the first section says what the next release will change. In the repository, `docs/release.md` says what a section holds and when it is written.
+Each release's note, newest first, from the first release on. Between releases, the first section says what the next release will change. A `§` after a change is the section of `docs/design.md` that states it. In the repository, `docs/release.md` says what a section holds and when it is written.
 
 ## 0.5.0, unreleased
 
@@ -10,6 +10,8 @@ Each release's note, newest first, from the first release on. Between releases, 
 - `writeRequest` and `writeResponse` answer `Left(Http.Protocol(Http.Malformed))`, and write nothing, for headers whose framing a body's reader refuses, where they faulted: a program that caught the fault matches the `Left`, §11.
 - A program that writes a body longer than the `Content-Length` it gives beside it faults, where the body was written whole: §11.
 - A program that writes `Http.Limits(...)` gives `headerCount` too, the most headers a head may hold: §3.
+- A server begun from `examples/web_server.ern` of 0.4.0 or an earlier release ends, with status 0, once its open files run out, which a client that only opens connections can bring about. It takes any session id a client sends, so that whoever plants a cookie knows the session, and it keeps a session for every visitor with no bound. Take the acceptor, the store and the cookie from this release's program.
+- A client begun from `examples/fetch.ern` writes a server's text to the terminal as it came, its control characters among it, and reads interim responses without an end. Take the report and `finalResponse` from this release's program.
 - A directory that root unpacked by hand, with `tar`, from the archive of 0.4.0 or an earlier release can belong to another user, who can change what stands there. `ls -l` in it shows the owner. Remove such a directory, and what root installed from it, and install from this release's archive. `ern unpack` and `ern install` of an archive write files of their own, and what they wrote stands: README, *Installing*.
 
 The other changes, each where it is read:
@@ -23,7 +25,9 @@ The other changes, each where it is read:
 - A program that forwards a head it did not read the body of, as in the answer to a `HEAD`, no longer loses its process to a `Content-Length: 5, 5` that the far end wrote: §11.
 - `cookies` and `cookie` part a `Cookie` header at every `;` and at the first `=`, where a combining mark, or another character that joins with one, hid it. A server on 0.4.0 or an earlier release could see other cookies than a proxy before it: §7.
 - A response's header folded over many lines is read in time that grows with its bytes, where each fold read the header again from its start: §5.
+- A text kept from a head, a cookie's value in a store of sessions, holds no memory of what was read with it, where one of more than 64 bytes held all of it: §5.
 - The module is Ernest alone. The archive holds no Erlang and no `ebin/`, and a checkout linked under a dependent's `lib/` needs no `make lib`: README, *Building*; §2.
+- The programs of `examples/` say how they are run under Ernest 0.17, which refuses to build one from within `examples/`: README, *Building*.
 - Every file of the archive is root's, by number, and writable by its owner alone, where it named the user who made the archive: README, *Installing*.
 - `target` answers `None` for an authority with more than a port after an IPv6 address, `[::1]8080` in a `CONNECT` request or `http://[::1]8080/`, where the host was read as `::1]8080`: §6.
 

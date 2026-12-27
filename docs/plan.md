@@ -11,8 +11,8 @@ Begun from `ernest-template` at `v0.12.5` and brought to `v0.17.0`, with the lib
 ## Milestone 5: Http 0.5.0 on Ernest 0.17.0
 
 1. **Ernest 0.17.0 and the template's v0.17.0.** Done: the log's *On Ernest 0.17.0* and *The template's v0.17.0*.
-2. **The full review**, [`full_review.md`](full_review.md)'s, by K, C, D and S. It is the first of Http, so C and S each read their whole area. It begins on the user's word.
-3. **The findings**, sorted and worked as that file says. `Uri`'s refusal of more than a port after an IPv6 address gets a case of `target` for each form that holds an authority, and a case of `fetch`'s URL where its own run can hold one.
+2. **The full review**, [`full_review.md`](full_review.md)'s, by K, C, D and S. Done: the log's *The full review of `50a877b`*.
+3. **The findings**, sorted and worked as that file says. Built: the log's entries from *A head read in Ernest alone, and its headers counted* to *The examples as a reader copies them*. What remains is a reading of the new code by C and S, fresh, before the release's commit.
 4. **The release 0.5.0**, as [`release.md`](release.md) says, to the tag and the archive. The push waits for the check by Ernest's session and then for the user's word. ernest-httpd names this release next.
 
 ## Milestones

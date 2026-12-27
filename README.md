@@ -6,7 +6,7 @@ Http is a library for [Ernest](https://ernest-lang.org) of HTTP/1.1's messages a
 
 The module's page stands at [ernest-lang.org/packages/ernest-http/http.html](https://ernest-lang.org/packages/ernest-http/http.html). The page names its release, and `make doc` writes this checkout's under `build/doc/`.
 
-A client's exchange, from [`examples/web_server.ern`](examples/web_server.ern): it writes the request, then reads the response's head and its body. The head's read may take bytes past the head, and the body's read begins with them. Its own server sends no interim response of status 1xx, and `readResponse`'s example on the module's page reads past one.
+A client's exchange, from [`examples/web_server.ern`](examples/web_server.ern): it writes the request, then reads the response's head and its body. The head's read may take bytes past the head, and the body's read begins with them. The example's server sends no interim response, one of status 1xx. A client of another server reads past them, as `readResponse`'s example on the module's page does.
 
 ```ernest
 fn exchange(socket : Address(Tcp.SocketMsg),
@@ -26,11 +26,19 @@ fn exchange(socket : Address(Tcp.SocketMsg),
 }
 ```
 
-Begin with the module's page, which `man Ernest.Http` shows once the package is installed, and the two programs of [`examples/`](examples/). One is a web server with sessions, which a person visits with `curl`, or a client of its own does. The other is a client that fetches a JSON document over HTTPS, or one its own server sends in chunks. This repository was begun from [`ernest-template`](https://github.com/ernest-language/ernest-template).
+Begin with the module's page, which `man Ernest.Http` shows once the package is installed and the `bin` of Ernest's installation is on your `PATH`, and the two programs of [`examples/`](examples/). One is a web server with sessions, which a person visits with `curl`, or a client of its own does. The other is a client that fetches a JSON document over HTTPS, or one its own server sends in chunks. This repository was begun from [`ernest-template`](https://github.com/ernest-language/ernest-template).
 
 ## Installing
 
-Each release's archive, `http-<version>.tar.gz`, stands with its checksum on the repository's [releases page](https://github.com/joagre/ernest-http/releases). `sha256sum -c http-<version>.tar.gz.sha256` checks it. `ern install http-<version>.tar.gz` enters the package into the installation of Ernest, so that a program built where there is no `package.conf` finds `Http`, as the programs of `examples/` do. `ern uninstall http` takes it out. A program with a `package.conf` does not find it there. It names the package among its `packages` instead, by its name, version, URL and digest, the first word of the archive's `.sha256`. `ern unpack` downloads nothing: once the archive stands at `lib/http-<version>.tar.gz`, it unpacks it there (report §11.9). The manifest reads:
+Each release's archive, `http-<version>.tar.gz`, stands with its checksum on the repository's [releases page](https://github.com/joagre/ernest-http/releases). `sha256sum -c http-<version>.tar.gz.sha256` checks it. Every file in it is root's and writable by its owner alone, so that what root unpacks by hand, with `tar`, stays root's. `ern install` and `ern unpack` write files of the user who runs them.
+
+A program with no `package.conf` finds `Http` once `ern install http-<version>.tar.gz` has entered the package into the installation of Ernest. `ern uninstall http` takes it out.
+
+A program with a `package.conf` does not look there, and names the package in its manifest:
+
+1. Put the archive at `lib/http-<version>.tar.gz`, since `ern unpack` downloads nothing.
+2. Name the package among the manifest's `packages`, as below. `sha256` is the first word of the archive's `.sha256`. `ernest` is the least release your own program needs, `0.17.0` or a later one.
+3. Run `ern unpack`, which unpacks the archive under `lib/` (report §11.9), and then `ern build src`.
 
 ```json
 {
@@ -50,7 +58,7 @@ The archive carries the module's pages: `docs/modules/http.md`, in CommonMark, a
 
 ## Building
 
-It needs [Ernest](https://ernest-lang.org) on your `PATH`: the release this repository's `package.conf` names, or a later one. Before Ernest's 1.0 a later release may refuse the program: use the release `package.conf` names until a release of the program names the later one. `ERN=path/to/ern make` names another `ern`, and its directory stands first on `PATH` for everything the build starts. In a checkout, `make test`, `make install` and `make release` need git too, and `make release` needs `sha256sum`.
+It needs [Ernest](https://ernest-lang.org) on your `PATH`: the release this repository's `package.conf` names, or a later one. Before Ernest's 1.0 a later release may refuse the program: use the release `package.conf` names until a release of the program names the later one. `ERN=path/to/ern make` names another `ern`, and its directory stands first on `PATH` for everything the build starts. In a checkout, `make test`, `make format`, `make install` and `make release` need git too, and `make release` needs `sha256sum`.
 
 Where only root may write, as under `/usr/local`, run `make` as yourself first, then `sudo env PATH="$PATH" make install`, so that nothing in the checkout is compiled again and its files stay yours. Run `make uninstall` as `sudo env PATH="$PATH" make uninstall`. `env PATH="$PATH"` gives root your `ern` and `erl`, which its own `PATH` may lack. Where you built with `ERN=path/to/ern`, each `sudo` line ends with the same `ERN=path/to/ern`.
 
@@ -82,9 +90,9 @@ Http loads nothing beyond Ernest's own libraries, so its `package.conf` names no
 
 A dependent can use a checkout in place of the archive. It links the checkout as `lib/http`. Its manifest's entry names `http` at the checkout's `VERSION`, without the `-dev` that one between releases ends in, and needs no `url` and no `sha256`. Only `ern unpack` reads them, and it passes over a package that stands at its entry's version (the guide's §9.6). The dependent's build writes Http's modules into the checkout's `build/`. After the checkout's `make clean`, the dependent's run finds no `Http` until the dependent is built again.
 
-`make examples` runs each program of `examples/` with one argument, the path it writes. That path is `build/examples/<program>` followed by the Makefile's `EXAMPLE_SUFFIX`. By hand, once `make examples` has built it, a program runs from the checkout's top as `ern run --load-path build examples/build/<program>.erc` and its arguments. Once `make install` has entered the package into the installation, it runs from `examples/` as its opening comment says.
+`make examples` runs each program of `examples/` with one argument, the path it writes. That path is `build/examples/<program>.txt`. By hand, once `make examples` has built it, a program runs from the checkout's top as `ern run --load-path build examples/build/<program>.erc` and its arguments. Ernest refuses to build one from within `examples/`, which stands inside the package. With the package installed, a program is copied out of the package first, and is built and run where it then stands, as its opening comment says.
 
-`make doc` writes the module pages, CommonMark, under `build/doc/`, and the manual pages, roff, under `build/man/`, where `man -M build/man Ernest.Http` shows the module's page. A library's archive carries the module pages under `docs/modules/` and the manual pages under `docs/man/man3/`, which `man -M docs/man` reads in the unpacked archive. `make clean` also removes each package `ern unpack` wrote beside its archive, and leaves a package linked under `lib/` by hand.
+`make doc` writes the module pages, CommonMark, under `build/doc/`, and the manual pages, roff, under `build/man/`, where `man -M build/man Ernest.Http` shows the module's page. `make clean` also removes each package `ern unpack` wrote beside its archive, and leaves a package linked under `lib/` by hand.
 
 ## The documents
 
@@ -92,6 +100,8 @@ A dependent can use a checkout in place of the archive. It links the checkout as
 
 The tests live in the modules they test, which `make test` runs. `tools/` holds the checker of the documents, which `make test` runs last.
 
+Report a security hole privately, through the *Security* tab of [the repository](https://github.com/joagre/ernest-http), *Report a vulnerability*, and not in an issue.
+
 ## License
 
-Http is released under the Zero-Clause BSD license, 0BSD, the terms in [`LICENSE`](LICENSE). Third-party code, where there is any, is listed with its licenses in `THIRD_PARTY_LICENSES`.
+Http is released under the Zero-Clause BSD license, 0BSD, the terms in [`LICENSE`](LICENSE). It carries no third-party code.

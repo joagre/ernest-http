@@ -301,3 +301,9 @@ The tag also mends `make release`, whose search for the checkout's path has read
 The known issue on a table takes the new measure. The one on a checkout at a short path takes the template's words with an example of Http's own. The template's `/src` stands in a NIF, and Http has none, but `/http` stands in `http_head.beam` as `make release` builds it now, by its source's name, `erl/http/src/http_head.erl` from `src/` on, and the search finds it there. The known issue on a run by hand is still not Http's.
 
 v0.16.6 words two sentences of the README to hold in every copy. *The documents* takes the one on `CHANGES.md`, in place of the wording for a library that v0.16.3 was given here. *Building* leaves out the one on cloning with `--recursive`, as before, since Http has no submodule. v0.16.7 changes one line of `docs/full_review.md`.
+
+## The template's v0.16.8
+
+*2026-12-27.* The repository takes `ernest-template`'s v0.16.8, which answers the template's issue #68, from Ernest's full review. `CLAUDE.md`, but for its title and the sentence under it, `docs/full_review.md` and `docs/release.md` come whole. Http adds no reader and no step to them. The tag changes rules of the review pages alone, and nothing that runs. No principle decided it: the template's files come whole.
+
+S, the security reader, now runs at a release too, from the first one recommended to others, where the program takes input from another party. Http does: a server or a client reads what its peer sends. Each release so far was made before that first one, so its review ran K, the cold reader, alone. No S and no C has read Http in this repository. The first release recommended to others therefore runs both, each over its whole area.

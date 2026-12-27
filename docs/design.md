@@ -8,11 +8,7 @@ HTTP/1.1's message syntax, RFC 9112, and of its semantics, RFC 9110, the date an
 
 ## 2. Modules
 
-The package `http` holds one module, `Http`, at `src/http.ern`, and the Erlang module `http_head` at `erl/http/src/http_head.erl`, which `make lib` compiles into `erl/http/ebin/` and lays out in the checkout's top `ebin/`, and the package's archive carries in its `ebin/`.
-
-A head is read by `http_head`, a line at a time over the host's `erlang:decode_packet/3`, written in the host's language (report Appendix E.0, rule 1); the rest is Ernest.
-
-`http_head` answers a line as the host reads it, with the bytes after it: a request line's version, a status line's version and status, a header's name as written and its value with the white space after it, the empty line that ends the head, or a line the host cannot read; or that the bytes end within a line, or that a line passes the size it is given before its line feed. A method or a header's name that holds U+007F, which the host reads as a token's character, is a line the host cannot read. `Http` reads again a first line's words, its target, a status's three digits, the limits and a header's value.
+The package `http` holds one module, `Http`, at `src/http.ern`. It is Ernest alone and declares no `foreign fn`.
 
 ## 3. The interface
 
@@ -21,12 +17,12 @@ type Version = Version(major : Int, minor : Int)
 type Header = Header(name : String, value : String)
 type Request = Request(method : String, target : String, version : Version, headers : List(Header))
 type Response = Response(version : Version, status : Int, headers : List(Header))
-type Limits = Limits(line : Int, headers : Int) // the most bytes of any line, and of the headers together
+type Limits = Limits(line : Int, headers : Int, headerCount : Int) // the most bytes of any line, and of the headers together, and the most headers
 type Error = Malformed | LineTooLong | HeadersTooLarge | BodyTooLarge
 type Parsed(a) = Incomplete | Parsed(head : a, rest : Bytes)
 type SocketError = Protocol(Error) | Socket(Io.Error) // the error of every function over a socket
 Http.http11 : Version // HTTP/1.1
-Http.defaultLimits : Limits // a line of 8192 bytes, and headers of 65536 together
+Http.defaultLimits : Limits // a line of 8192 bytes, and 100 headers of 65536 bytes together
 Http.parseRequest : (Bytes, Limits) -> Either(Error, Parsed(Request))
 Http.parseResponse : (Bytes, Limits) -> Either(Error, Parsed(Response))
 Http.readRequest : (Address(Tcp.SocketMsg), Bytes, Limits, Int) -> Either(SocketError, #(Request, Bytes)) // the request and the bytes after its head
@@ -62,11 +58,21 @@ A `Request` is its method, its target as the client wrote it, its version and it
 
 `parseRequest(bytes, limits)` and `parseResponse(bytes, limits)` read one head from the bytes: `Incomplete` where the bytes end before the head's empty line, else the head and the bytes after it. A line ends in a line feed, with or without a carriage return before it.
 
-`Malformed` is a first line the host cannot read, a request line with no version and a status line whose status is not three digits from 100 to 999 among them, a header line with no `:`, or a header value holding a carriage return, a line feed or U+0000, the first two what a header folded over two lines holds in a request; in a response a fold is read as one space, as RFC 9112 has a client read it; `LineTooLong` is a first line past `limits.line` bytes; `HeadersTooLarge` is a header line past `limits.line`, or headers past `limits.headers` bytes together. A version, in a request line and a status line alike, is `HTTP/`, a digit, `.` and a digit and nothing more, read as written, `Version(major = 2, minor = 0)` among them, and a first line whose version is of another form is `Malformed`.
+A request line is three words parted at runs of white space: a method, a target and a version. A method is a token (RFC 9110, section 5.6.2). A target is one or more bytes from U+0021 to U+007E, the visible ASCII characters, within which RFC 3986 writes a target. One empty line before a request line is skipped, as RFC 9112 has a server skip it, within `limits.line`.
 
-A request line is three words parted at runs of white space, the third a version; one of more than three words, one whose third word is no version, a target with a byte outside U+0021 to U+007E, the visible ASCII characters, within which RFC 3986 writes a target, or two empty lines before it is `Malformed`, one being skipped as RFC 9112 has a server skip it, within `limits.line`, and so is a header line with no name, one the host cannot read, or a value holding bytes that are not UTF-8.
+A status line begins with two words parted so: a version, and a status of three digits, from 100 to 999. What stands after the status is dropped.
 
-A value is read without the white space before and after it. A limit counts a line's ending, a line is refused as soon as its bytes cannot fit the limit, before its line feed comes, and a limit below 1 lets no line in. `defaultLimits` is `Limits(line = 8192, headers = 65536)`. `header(headers, name)` is the first value under the name, compared in any case of the letters `A` to `Z`, and `headers(headers, name)` every value under it, in order.
+A version is `HTTP/`, a digit, `.` and a digit and nothing more. It is read as written, `Version(major = 2, minor = 0)` among them. White space after a first line's last word is dropped, and white space before its first is refused.
+
+A header line is a name, a `:` and a value. The name is a token, and the `:` follows it directly. The value is read without the white space before and after it. A value that holds a carriage return, a line feed or U+0000 is refused, and so is one whose bytes are not UTF-8, which no `String` holds, where RFC 9110 has a recipient take such a byte as opaque.
+
+A line after a header line that begins with white space folds the header. In a response each fold is read as one space, as RFC 9112 has a client read it. In a request it is refused.
+
+A first line or a header line of any other form is `Malformed`, answered once the line has come, whatever follows it. One that is past a limit too answers the limit's error.
+
+`LineTooLong` is a first line past `limits.line` bytes. `HeadersTooLarge` is a header past `limits.line` bytes, its folds counted with it, header lines past `limits.headers` bytes together, or more headers than `limits.headerCount`. A limit in bytes counts a line's ending. A head is refused as soon as its bytes cannot fit the limits, before a line feed comes. A `line` below 1 lets no line in, and a `headers` or a `headerCount` below 1 no header. `defaultLimits` is `Limits(line = 8192, headers = 65536, headerCount = 100)`.
+
+`header(headers, name)` is the first value under the name, compared in any case of the letters `A` to `Z`, and `headers(headers, name)` every value under it, in order.
 
 ## 6. The target and the file path
 
@@ -90,7 +96,7 @@ A `%` before two hexadecimal digits begins an encoding and is kept; any other `%
 
 `readRequest(socket, carried, limits, ms)` and `readResponse(socket, carried, limits, ms)` read one head from a socket of `Tcp` (report Appendix E.18): `carried` is what an earlier read took past its head, a pipelined request among them, and is read before the socket; `ms` bounds the whole head and not each read, so a client that sends a byte a second meets it. A `Left` is a `SocketError`, the error of every function over a socket: `Protocol(error)`, the parse's, or `Socket(error)`, the socket's, `Socket(Timeout)` when the milliseconds pass and `Socket(Closed)` where the connection closes before the head ends. A head's read answers no `Protocol(BodyTooLarge)`, which a body's read alone finds.
 
-A `Left` of a head's read or a body's (§9) answers none of the bytes the read took, so the connection serves no further read. A head's read or a body's given `ms` below 1 reads nothing from the socket: it answers a head or a body that `carried` holds whole, and otherwise `Socket(Timeout)`.
+A `Left` of a head's read or a body's (§9) answers none of the bytes the read took, so the connection serves no further read. A head's read or a body's given `ms` below 1 reads nothing from the socket: it answers what `carried` decides, a whole head or body or its refusal, and otherwise `Socket(Timeout)`.
 
 ## 9. A body read from a socket
 

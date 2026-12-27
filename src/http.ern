@@ -22,10 +22,11 @@
 //!
 //! **A head.** A line ends in a line feed, with or without a carriage return
 //! before it. A request's method and target and a header's name are kept as
-//! written, and a header's value without the spaces and tabs around it. A head
-//! is refused as soon as the bytes read cannot fit its `Limits`, a line's
-//! ending counted, so that a reader holds no more of a head than the limits
-//! allow.
+//! written, and a header's value without the spaces and tabs around it.
+//! `Limits` bounds the bytes of a line, the bytes of the headers together and
+//! how many headers there are. A head is refused as soon as the bytes read
+//! cannot fit them, a line's ending counted, so that a reader holds no more of
+//! a head than the limits allow.
 //!
 //! **The bytes after a head or a body.** A socket answers what has arrived,
 //! which may run past the head, into its body, or past the body, into a
@@ -42,8 +43,9 @@
 //! **Waiting.** The milliseconds a reader is given bound the whole head, or
 //! the whole body, and not each read from the socket, so that a client that
 //! sends a byte a second meets them. A reader given fewer than 1
-//! millisecond reads nothing from the socket: it answers a head or a body
-//! that `carried` holds whole, and otherwise `Socket(Timeout)`.
+//! millisecond reads nothing from the socket: it answers what `carried`
+//! decides, a whole head or body or its refusal, and otherwise
+//! `Socket(Timeout)`.
 //!
 //! **After a `Left`.** A reader's `Left`, of either kind, answers none of
 //! the bytes the read took, so a program reads no more from that
@@ -184,34 +186,46 @@ export type Response = Response(
     /// The headers, in their order.
     headers : List(Header))
 
-/// The most bytes a head may take: of any one of its lines, and of its
-/// header lines together. Both count the lines' endings.
+/// The most a head may take: the bytes of any one of its lines, the bytes of
+/// its header lines together, and how many headers it holds. The bytes count
+/// the lines' endings. The number of headers has a limit of its own because
+/// each header takes memory beside its bytes, so that many short headers
+/// cost far more memory than their bytes.
+///
 /// A program with no reason to choose its own passes `defaultLimits`.
 ///
 /// ### Examples
 ///
 /// ```ernest
-/// Http.Limits(line = 4096, headers = 16384)
-/// // => Http.Limits(line = 4096, headers = 16384)
+/// Http.Limits(line = 4096, headers = 16384, headerCount = 50)
+/// // => Http.Limits(line = 4096, headers = 16384, headerCount = 50)
 /// ```
 export type Limits = Limits(
-    /// The most bytes of any line; a limit below 1 lets no line in.
+    /// The most bytes of the first line, and of a header, the lines it is
+    /// folded over among them; a limit below 1 lets no line in.
     line : Int,
-    /// The most bytes of the header lines together.
-    headers : Int)
+    /// The most bytes of the header lines together; a limit below 1 lets no
+    /// header in.
+    headers : Int,
+    /// The most headers; a limit below 1 lets none in. A header folded over
+    /// lines is one. Many short headers cost far more memory than their
+    /// bytes, which `headers` counts.
+    headerCount : Int)
 
 /// The limits a head is read within where a program has no reason to
-/// choose its own: a line of 8192 bytes, and header lines of 65536 bytes
+/// choose its own: a line of 8192 bytes, and 100 headers of 65536 bytes
 /// together. A line's 8192 bytes are past the 8000 that RFC 9112, section
-/// 3, recommends a recipient read in a request line.
+/// 3, recommends a recipient read in a request line. The 100 headers bound
+/// the memory a head costs, since many short headers cost far more than
+/// their bytes.
 ///
 /// ### Examples
 ///
 /// ```ernest
 /// Http.defaultLimits
-/// // => Http.Limits(line = 8192, headers = 65536)
+/// // => Http.Limits(line = 8192, headers = 65536, headerCount = 100)
 /// ```
-export let defaultLimits : Limits = Limits(line = 8192, headers = 65536)
+export let defaultLimits : Limits = Limits(line = 8192, headers = 65536, headerCount = 100)
 
 /// Why a head or a body is refused.
 ///
@@ -226,16 +240,18 @@ export type Error =
     /// are a request line with no version, and a request line or a status
     /// line whose version is not `HTTP/`, a digit, `.` and a digit. A status
     /// line whose status is not three digits from 100 to 999 is among them
-    /// too. A request line whose method is no token or whose target holds a
-    /// byte outside visible ASCII. A header line with no name, a name that is
-    /// no token, or no `:`. A header value holding a carriage return, a line
-    /// feed or a NUL, a request's header folded over two lines among them, or
-    /// bytes that are not UTF-8. A body whose framing cannot be read.
+    /// too, and so is a first line that begins with a space or a tab. A
+    /// request line whose method is no token or whose target holds a byte
+    /// outside visible ASCII. A header line with no name, a name that is no
+    /// token, or no `:` directly after the name. A header value holding a
+    /// carriage return or U+0000, or bytes that are not UTF-8. A request's
+    /// header folded over lines. A body whose framing cannot be read.
     Malformed
   /// A first line past the limit of a line.
   | LineTooLong
-  /// A header line past the limit of a line, or header lines past the
-  /// limit of the headers together.
+  /// A header past the limit of a line, the lines it is folded over counted
+  /// together, header lines past the limit of the headers together, or more
+  /// headers than `headerCount`.
   | HeadersTooLarge
   /// A body past the limit its reader is given.
   | BodyTooLarge
@@ -279,22 +295,29 @@ export type SocketError =
 /// or `Incomplete` where they end before the head's empty line.
 ///
 /// The request line is three words parted at runs of spaces and tabs: the
-/// method, the target and the version. The version is `HTTP/`, a digit, `.`
-/// and a digit, and is read as written, `HTTP/2.0` as
+/// method, the target and the version. Spaces and tabs after the version are
+/// dropped, and a line that begins with one is `Malformed`. The version is
+/// `HTTP/`, a digit, `.` and a digit, and is read as written, `HTTP/2.0` as
 /// `Version(major = 2, minor = 0)`. A line without a version, as HTTP/0.9
 /// wrote it, or whose third word is no version, `HTTP/1.10` among them, is
 /// `Malformed`, and so is a status line. The method is a token, one or more
 /// of the ASCII letters and digits and of ``!#$%&'*+-.^_`|~``. The target is
 /// visible ASCII, U+0021 to U+007E. A request line whose method or target is
-/// otherwise, `G@T` or `/café`, is `Malformed`. So is a header line whose
-/// name is no token, `Host : a` among them. One empty line before the
+/// otherwise, `G@T` or `/café`, is `Malformed`. One empty line before the
 /// request line is skipped, as RFC 9112, section 2.2 has a server skip it,
 /// and a second is `Malformed`.
 ///
-/// A first line past `limits.line` bytes is `LineTooLong`. A header line past
-/// it, and header lines past `limits.headers` bytes together, are
-/// `HeadersTooLarge`. Each is found as soon as the bytes cannot fit the
-/// limit, a line's ending counted, before the line's end has come.
+/// A header line is a token, a `:` directly after it, and the value, read
+/// without the spaces and tabs around it. A line of another form, `Host : a`
+/// among them, is `Malformed`. So is a line after a header that begins with a
+/// space or a tab, which folds the header (RFC 9112, section 5.2). A line is
+/// `Malformed` once its line feed has come, whatever follows it.
+///
+/// A first line past `limits.line` bytes is `LineTooLong`. A header past it,
+/// header lines past `limits.headers` bytes together, and more headers than
+/// `limits.headerCount` are `HeadersTooLarge`. Each is found as soon as the
+/// bytes cannot fit the limit, a line's ending counted, before the line's end
+/// has come: a header past the count is refused at its first byte.
 ///
 /// ### Examples
 ///
@@ -313,7 +336,7 @@ export type SocketError =
 /// // => #("/a", Some("GET /b HTTP/1.1\r\n\r\n"))
 /// ```
 export fn parseRequest(bytes : Bytes, limits : Limits) : Either(Error, Parsed(Request)) =
-    parsed(requestHeading(bytes, limits, 1), limits)
+    parsed(requestHead(bytesAlone(limits), bytes))
 
 /// The response whose head `bytes` begin with, and the bytes after the head,
 /// or `Incomplete` where they end before the head's empty line. The head is
@@ -322,11 +345,14 @@ export fn parseRequest(bytes : Bytes, limits : Limits) : Either(Error, Parsed(Re
 ///
 /// The status line is the version, read as `parseRequest` reads a request
 /// line's, the status, three digits from 100 to 999, and a phrase, which
-/// may be absent and is dropped. A line whose version or status is of another form,
-/// `HTTP/1.10 200 OK` and `HTTP/1.1 099 Low` among them, is `Malformed`, as
-/// a request line is. A header folded over two lines is read with each
-/// fold, a line break and the spaces and tabs around it, replaced by one
-/// space (RFC 9112, section 5.2), where `parseRequest` refuses it.
+/// may be absent and is dropped. A line whose version or status is of
+/// another form, `HTTP/1.10 200 OK` and `HTTP/1.1 099 Low` among them, is
+/// `Malformed`, as a request line is.
+///
+/// A header folded over lines is read with each fold, a line break and the
+/// spaces and tabs around it, replaced by one space (RFC 9112, section 5.2),
+/// where `parseRequest` refuses it. It is one header to
+/// `limits.headerCount`, and its lines count together to `limits.line`.
 ///
 /// ### Examples
 ///
@@ -342,270 +368,282 @@ export fn parseRequest(bytes : Bytes, limits : Limits) : Either(Error, Parsed(Re
 /// // => #(404, [Http.Header(name = "Content-Length", value = "0")])
 /// ```
 export fn parseResponse(bytes : Bytes, limits : Limits) : Either(Error, Parsed(Response)) =
-    parsed(responseHeading(bytes, limits), limits)
+    parsed(responseHead(bytesAlone(limits), bytes))
 
-// A head whose first line is read: what makes the head of its headers, who
-// sent it, the headers read, the last first, the bytes their lines took,
-// and the bytes from the line under way on.
-type Heading(a) =
-    Heading(make : (List(Header)) -> a,
-            sender : Sender,
-            headers : List(Header),
-            taken : Int,
-            rest : Bytes)
+// What reads a head: the limits it is read within, and what answers the
+// bytes it is given with the bytes that come next after them.
+type HeadReading = HeadReading(limits : Limits, more : (Bytes) -> Either(SocketError, Bytes))
 
-// Who sent a message a reader reads: a client, a request's, or a server, a
-// response's. A server's folded header is read unfolded, and its body's
-// framing differs where the headers frame none, and where the last
-// transfer coding is not chunked (RFC 9112, sections 5.2 and 6.3).
-type Sender = Client | Server
+// How a head is read from bytes alone: none come after them, as after a
+// connection has closed.
+fn bytesAlone(limits : Limits) : HeadReading =
+    HeadReading(=limits, more = fn(_) = Left(Socket(Io.Closed)))
 
-// How far a head's header lines are read: to the head's end, the head and
-// the bytes after it, or partway, to a line the bytes end inside, which the
-// heading's rest begins with.
-type Step(a) = Done(head : a, rest : Bytes) | Partway(Heading(a))
-
-// The host's reading of one line of a head (design §2): the bytes end
-// inside it, `More`; it passes the size it is given before its line feed,
-// `TooLong`; a request line or a status line, with its version, a status
-// line's status, and the bytes after the line; a header line, by its name
-// and its value; the empty line, the head's end; or a line the host cannot
-// read.
-type Line =
-    More
-  | TooLong
-  | RequestLine(major : Int, minor : Int, rest : Bytes)
-  | StatusLine(major : Int, minor : Int, status : Int, rest : Bytes)
-  | Field(name : String, value : Bytes, rest : Bytes)
-  | HeadEnd(rest : Bytes)
-  | Unreadable(line : Bytes, rest : Bytes)
-
-// The host's `erlang:decode_packet` over the first line, given the most
-// bytes the line may take, 0 being no limit. The host contributes the
-// line's end within the limit, the method as a token, which the primitive
-// closes for U+007F, and the version's numbers; the Ernest reads the
-// line's words, the target and the status's three digits, closing what the
-// host reads otherwise (E.0 rule 1).
-foreign fn readFirst(bytes : Bytes, size : Int) : Line =
-    "http_head:read_first/2"
-
-// The host's `erlang:decode_packet` over a header line, as `readFirst`.
-foreign fn readField(bytes : Bytes, size : Int) : Line =
-    "http_head:read_field/2"
-
-// design §5: the head a first line's reading leads to, or
-// `Incomplete`.
-fn parsed(first : Either(Error, Option(Heading(a))), limits : Limits) : Either(Error, Parsed(a)) =
-    match first {
-        Right(Some(heading)) ->
-            match headerLines(heading, limits) {
-                Right(Done(=head, =rest)) -> Right(Parsed(=head, =rest))
-              | Right(Partway(_)) -> Right(Incomplete)
-              | Left(error) -> Left(error)
-            }
-      | Right(None) ->
-            Right(Incomplete)
-      | Left(error) ->
-            Left(error)
+// design §5: what the reading of a head from bytes alone found, `Incomplete`
+// where it asked for bytes after them.
+fn parsed(head : Either(SocketError, #(a, Bytes))) : Either(Error, Parsed(a)) =
+    match head {
+        Right(#(head, rest)) -> Right(Parsed(=head, =rest))
+      | Left(Protocol(error)) -> Left(error)
+      | Left(Socket(_)) -> Right(Incomplete)
     }
 
-// design §5: the request line the bytes begin with, as the request's
-// heading, or `None` where the bytes end inside it. `skips` is how many
-// empty lines may still be skipped before it, as RFC 9112, section 2.2
-// has a server skip one.
-//
-// The host reads a request line without a version as HTTP/0.9's, `GET
-// HTTP/1.1` among them, whose target it takes for `HTTP/1.1`, and reads a
-// version past its form, `HTTP/1.1x` as 1.1. So the line is read again
-// here as its three words, the method, the target as the client wrote it,
-// and the version as RFC 9112, section 2.3 writes one. The host reads
-// bytes that are exactly an empty line whatever its size, so a line it
-// cannot read is held to the line's limit here.
-fn requestHeading(bytes : Bytes,
-                  limits : Limits,
-                  skips : Int) : Either(Error, Option(Heading(Request))) =
-    if Bytes.isEmpty(bytes) then
-        Right(None)
-    else if limits.line < 1 then
-        Left(LineTooLong)
-    else match readFirst(bytes, packetSize(limits.line, bytes)) {
-        More ->
-            Right(None)
-      | TooLong ->
-            Left(LineTooLong)
-      | Unreadable(=line, =rest) ->
-            if Bytes.size(line) > limits.line then
-                Left(LineTooLong)
-            else if skips > 0 && isEmptyLine(line) then
-                requestHeading(rest, limits, skips - 1)
-            else
-                Left(Malformed)
-      | RequestLine(=major, =minor, =rest) ->
-            match words(lineOf(bytes, rest), 0, []) {
-                [method, target, version] when isTarget(target) && isVersion(version) ->
-                    match #(String.fromUtf8(method), String.fromUtf8(target)) {
-                        #(Some(methodText), Some(targetText)) -> {
-                            let make =
-                                fn(headers) =
-                                    Request(method = methodText,
-                                            target = targetText,
-                                            version = Version(=major, =minor),
-                                            =headers);
-                            Right(Some(Heading(=make,
-                                               sender = Client,
-                                               headers = [],
-                                               taken = 0,
-                                               =rest)))
-                        }
-                      | _ ->
-                            Left(Malformed)
-                    }
-              | _ ->
-                    Left(Malformed)
-            }
-      | _ ->
-            Left(Malformed)
-    }
-
-// design §5: the status line the bytes begin with, as the response's
-// heading, or `None` where the bytes end inside it. The host reads a version
-// past its form, `HTTP/1.10` as 1.10, and a status of any count of digits,
-// `0200` as 200 and `099` as 99, so the line's first word is read again as
-// the version RFC 9112, section 2.3 writes, and its second as the three
-// digits section 4 writes, from 100 to 999; its phrase is dropped: the
-// status's is `reason`'s. A line the host cannot read is held to the line's
-// limit, as a request's is.
-fn responseHeading(bytes : Bytes, limits : Limits) : Either(Error, Option(Heading(Response))) =
-    if Bytes.isEmpty(bytes) then
-        Right(None)
-    else if limits.line < 1 then
-        Left(LineTooLong)
-    else match readFirst(bytes, packetSize(limits.line, bytes)) {
-        More ->
-            Right(None)
-      | TooLong ->
-            Left(LineTooLong)
-      | Unreadable(=line) when Bytes.size(line) > limits.line ->
-            Left(LineTooLong)
-      | StatusLine(=major, =minor, =status, =rest) ->
-            match words(lineOf(bytes, rest), 0, []) {
-                version :: word :: _ when isVersion(version) && isStatus(word) -> {
-                    let make =
-                        fn(headers) =
-                            Response(version = Version(=major, =minor), =status, =headers);
-                    Right(Some(Heading(=make, sender = Server, headers = [], taken = 0, =rest)))
-                }
-              | _ ->
-                    Left(Malformed)
-            }
-      | _ ->
-            Left(Malformed)
-    }
-
-// design §5: the header lines from the heading's rest on, to the empty line
-// that ends the head, each line within the line's limit and all of them,
-// their line endings counted, within the headers'. The host answers a
-// header line once the byte after it shows that the next line is no
-// continuation of it.
-//
-// A header line may take the headers' limit less what the lines before it
-// took, or the line's limit where that is less, so that the host refuses it
-// at the bytes that pass either; the empty line that ends the head is no
-// header line, and may take the line's limit.
-fn headerLines(heading : Heading(a), limits : Limits) : Either(Error, Step(a)) = {
-    let bytes = heading.rest;
-    let room = if isHeadEnd(bytes) then
-        limits.line
+// design §5: the request whose head the bytes begin with, and the bytes
+// after the head. One empty line before the request line is skipped, as RFC
+// 9112, section 2.2 has a server skip one, and a second is read as the
+// request line, which no empty line is.
+fn requestHead(reading : HeadReading, bytes : Bytes) : Either(SocketError, #(Request, Bytes)) = {
+    let #(line, afterLine) <- firstLine(reading, bytes);
+    let #(line, afterLine) <- if beginsEmptyLine(line) then
+        firstLine(reading, afterLine)
     else
-        Int.min(limits.line, limits.headers - heading.taken);
-    let size = packetSize(room, bytes);
-    if Bytes.isEmpty(bytes) then
-        Right(Partway(heading))
-    else if room < 1 then
-        Left(HeadersTooLarge)
-    else match readField(bytes, size) {
-        More ->
-            if isRefusedAhead(bytes, size, heading.sender) then
-                Left(Malformed)
-            else
-                Right(Partway(heading))
-      | TooLong ->
-            Left(HeadersTooLarge)
-      | HeadEnd(=rest) ->
-            Right(Done(head = heading.make(List.reverse(heading.headers)), =rest))
-      | Field(=name, =value, =rest) ->
-            match headerOf(name, value, heading.sender) {
-                Some(header) ->
-                    headerLines(Heading(..heading,
-                                        headers = header :: heading.headers,
-                                        taken = heading.taken + lineSize(bytes, rest),
-                                        =rest),
-                                limits)
-              | None ->
-                    Left(Malformed)
-            }
-      | _ ->
-            Left(Malformed)
-    }
+        Right(#(line, afterLine));
+    let #(method, target, version) <- Either.fromOption(requestLine(line), Protocol(Malformed));
+    let #(headers, rest) <- headerLines(reading, afterLine, noHeaders, Client);
+    Right(#(Request(=method, =target, =version, =headers), rest))
 }
 
-// design §5: whether the header line the bytes end with is refused
-// whatever follows it. The host holds its verdict on a line, a refusal
-// too, until the byte after it shows that no fold follows; so a line
-// whose line feed has come is read once more with a byte after it that
-// begins no fold, and is refused at once, not at the deadline, where the
-// host cannot read it or `headerOf` refuses it. A fold after it would not
-// save it: it keeps the name, and the value's bytes before it, which hold
-// what `headerOf` refused.
-fn isRefusedAhead(bytes : Bytes, size : Int, sender : Sender) : Bool =
-    Bytes.contains(bytes, <<'\n':utf8>>)
-        && match readField(bytes <> <<'X':utf8>>, size) {
-            Unreadable(line = _) -> true
-          | Field(=name, =value) -> Option.isNone(headerOf(name, value, sender))
-          | _ -> false
-        }
+// design §5: the response whose head the bytes begin with, and the bytes
+// after the head.
+fn responseHead(reading : HeadReading, bytes : Bytes) : Either(SocketError, #(Response, Bytes)) = {
+    let #(line, afterLine) <- firstLine(reading, bytes);
+    let #(version, status) <- Either.fromOption(statusLine(line), Protocol(Malformed));
+    let #(headers, rest) <- headerLines(reading, afterLine, noHeaders, Server);
+    Right(#(Response(=version, =status, =headers), rest))
+}
 
-// design §5: a header by its name as written and its value without the
-// spaces and tabs around it, which RFC 9112, section 5.1 leaves out of the
-// value and the host keeps after it. A header the host reads with no name
-// is refused, as is a value holding a carriage return or a line feed, which
-// a request's header folded over two lines holds, or a NUL, which RFC 9110,
-// section 5.5 has a recipient refuse, or one that is not UTF-8, which no
-// `String` holds. A server's value is unfolded first.
-fn headerOf(name : String, value : Bytes, sender : Sender) : Option(Header) =
-    if name == "" then
-        None
-    else {
-        let read = match sender {
-            Client -> value
-          | Server -> unfolded(value)
-        };
-        let trimmedValue = trimmed(read);
-        if isPlain(trimmedValue) then match String.fromUtf8(trimmedValue) {
-            Some(text) -> Some(Header(=name, value = text))
-          | None -> None
-        } else
+fn firstLine(reading : HeadReading, bytes : Bytes) : Either(SocketError, #(Bytes, Bytes)) =
+    lineWithin(reading, bytes, 0, fn(_) = reading.limits.line, LineTooLong)
+
+// design §5, §8: the line the bytes begin with, its ending with it, and the
+// bytes after it, read on until its line feed comes. `room` answers the most
+// bytes a line that begins as the bytes do may take, and `error` is the
+// refusal of a longer one, which comes once the bytes leave no room for the
+// line feed. The first `searched` bytes hold no line feed, so each byte is
+// searched for one once, however the bytes come.
+fn lineWithin(reading : HeadReading,
+              bytes : Bytes,
+              searched : Int,
+              room : (Bytes) -> Int,
+              error : Error) : Either(SocketError, #(Bytes, Bytes)) =
+    match Bytes.indexOf(Bytes.drop(bytes, searched), <<'\n':utf8>>) {
+        Some(index) when searched + index < room(bytes) -> {
+            let end = searched + index + 1;
+            Right(#(Bytes.slice(bytes, 0, end), Bytes.drop(bytes, end)))
+        }
+      | None when Bytes.isEmpty(bytes) || Bytes.size(bytes) < room(bytes) -> {
+            let more <- reading.more(bytes);
+            lineWithin(reading, more, Bytes.size(bytes), room, error)
+        }
+      | _ ->
+            Left(Protocol(error))
+    }
+
+// design §5: a request line's method, target and version, or `None` for a
+// line of another form.
+fn requestLine(line : Bytes) : Option(#(String, String, Version)) =
+    match words(withoutEnding(line), 4) {
+        [method, target, version] when isToken(method) && isTarget(target) -> {
+            let method <- String.fromUtf8(method);
+            let target <- String.fromUtf8(target);
+            let version <- versionOf(version);
+            Some(#(method, target, version))
+        }
+      | _ ->
             None
     }
 
-// RFC 9112, section 5.2: a response's value with each fold, a line break
-// and the white space around it, replaced by one space, as a user agent
-// replaces it; the host answers a folded value with its line breaks.
-fn unfolded(value : Bytes) : Bytes =
-    if Bytes.contains(value, <<'\n':utf8>>) then
-        Bytes.join(List.map(foldedLines(Bytes.split(value, <<'\n':utf8>>)), trimmed), <<' ':utf8>>)
-    else
-        value
-
-// The lines of a folded value, each but the last without the carriage
-// return before its line feed.
-fn foldedLines(lines : List(Bytes)) : List(Bytes) =
-    match lines {
-        line :: next :: rest -> withoutReturn(line) :: foldedLines(next :: rest)
-      | _ -> lines
+// design §5: a status line's version and status, or `None` for a line of
+// another form.
+fn statusLine(line : Bytes) : Option(#(Version, Int)) =
+    match words(withoutEnding(line), 2) {
+        [version, status] -> {
+            let version <- versionOf(version);
+            let status <- statusOf(status);
+            Some(#(version, status))
+        }
+      | _ ->
+            None
     }
 
-// Whether the bytes hold no carriage return, line feed or NUL.
+// design §5: the first `count` words of a line without its ending, parted at
+// runs of white space. White space before the first word leaves that word
+// empty, which no first line's is, and white space after the last begins no
+// word. RFC 9112, section 3 lets a recipient part a line at a vertical tab, a
+// form feed and a bare carriage return too; here each stays in its word.
+fn words(line : Bytes, count : Int) : List(Bytes) = {
+    let size = wordSize(line, 0);
+    let word = Bytes.slice(line, 0, size);
+    let rest = trimmedStart(Bytes.drop(line, size));
+    if count == 1 || Bytes.isEmpty(rest) then [word] else word :: words(rest, count - 1)
+}
+
+fn wordSize(bytes : Bytes, size : Int) : Int =
+    match bytes {
+        <<byte, rest:bytes>> when !isBlank(byte) -> wordSize(rest, size + 1)
+      | _ -> size
+    }
+
+// design §5: the version a word writes, `HTTP/`, a digit, `.` and a digit.
+fn versionOf(word : Bytes) : Option(Version) =
+    match word {
+        <<'H':utf8, 'T':utf8, 'T':utf8, 'P':utf8, '/':utf8, major, '.':utf8, minor>> ->
+            if isDigit(major) && isDigit(minor) then
+                Some(Version(major = major - 0x30, minor = minor - 0x30))
+            else
+                None
+      | _ ->
+            None
+    }
+
+// design §5: the status a word writes, three digits from 100 to 999.
+fn statusOf(word : Bytes) : Option(Int) =
+    match word {
+        <<hundreds, tens, ones>> ->
+            if hundreds != 0x30 && List.all([hundreds, tens, ones], isDigit) then
+                Some((hundreds - 0x30) * 100 + (tens - 0x30) * 10 + ones - 0x30)
+            else
+                None
+      | _ ->
+            None
+    }
+
+fn isDigit(byte : Int) : Bool =
+    byte >= 0x30 && byte <= 0x39
+
+// design §5: whether a word is a target, written in the visible ASCII
+// characters, so that a raw UTF-8 byte is refused.
+fn isTarget(word : Bytes) : Bool =
+    match word {
+        <<byte, rest:bytes>> when byte >= 0x21 && byte <= 0x7E -> isTarget(rest)
+      | <<>> -> true
+      | _ -> false
+    }
+
+// Who sent a message a reader reads: a client, a request's, or a server, a
+// response's. A server's header may be folded and a client's may not, and
+// the framing of its body differs where the headers frame none, and where
+// the last transfer coding is not chunked (RFC 9112, sections 5.2 and 6.3).
+type Sender = Client | Server
+
+// The headers read so far, the last first, and what the limits count of
+// them: how many they are, the bytes of all their lines, and the bytes of
+// the last one's, its folds among them.
+type HeadersSoFar = HeadersSoFar(headers : List(Header), count : Int, size : Int, lastSize : Int)
+
+let noHeaders = HeadersSoFar(headers = [], count = 0, size = 0, lastSize = 0)
+
+// design §5: the headers from the bytes on, after those read so far, to the
+// empty line that ends the head, and the bytes after it. Each line is read
+// once, when its line feed has come.
+fn headerLines(reading : HeadReading,
+               bytes : Bytes,
+               soFar : HeadersSoFar,
+               sender : Sender) : Either(SocketError, #(List(Header), Bytes)) = {
+    let #(line, rest) <-
+        lineWithin(reading,
+                   bytes,
+                   0,
+                   fn(bytes) = headerRoom(reading.limits, soFar, bytes),
+                   HeadersTooLarge);
+    if beginsEmptyLine(line) then
+        Right(#(List.reverse(List.map(soFar.headers, withoutLastFolds)), rest))
+    else {
+        let soFar <- Either.fromOption(withLine(soFar, line, sender), Protocol(Malformed));
+        headerLines(reading, rest, soFar, sender)
+    }
+}
+
+// design §5: the most bytes a line that begins as the bytes do may take,
+// after the headers read so far: the empty line that ends the head the
+// line's limit, a fold what its header has left of that limit, a header past
+// the count none, and each line of a header no more than the headers' limit
+// has left. A line that begins with white space is no header past the count:
+// it folds the last header, or, with none before it, is of no form.
+fn headerRoom(limits : Limits, soFar : HeadersSoFar, bytes : Bytes) : Int =
+    if beginsEmptyLine(bytes) then
+        limits.line
+    else if beginsBlank(bytes) then
+        Int.min(limits.line - soFar.lastSize, limits.headers - soFar.size)
+    else if soFar.count >= limits.headerCount then
+        0
+    else
+        Int.min(limits.line, limits.headers - soFar.size)
+
+// design §5: the headers read so far with a line more, a header of its own
+// or a fold of the last one, or `None` for a line of another form, a fold in
+// a request among them.
+fn withLine(soFar : HeadersSoFar, line : Bytes, sender : Sender) : Option(HeadersSoFar) = {
+    let lineSize = Bytes.size(line);
+    let content = withoutEnding(line);
+    let size = soFar.size + lineSize;
+    match soFar.headers {
+        last :: before when beginsBlank(line) ->
+            if sender == Client then
+                None
+            else {
+                let text <- valueOf(content);
+                let header = Header(..last, value = folded(last.value, text));
+                Some(HeadersSoFar(..soFar,
+                                  headers = header :: before,
+                                  =size,
+                                  lastSize = soFar.lastSize + lineSize))
+            }
+      | headers -> {
+            let header <- headerOf(content);
+            Some(HeadersSoFar(headers = header :: headers,
+                              count = soFar.count + 1,
+                              =size,
+                              lastSize = lineSize))
+        }
+    }
+}
+
+fn beginsBlank(bytes : Bytes) : Bool =
+    match bytes {
+        <<byte, _:bytes>> -> isBlank(byte)
+      | _ -> false
+    }
+
+// RFC 9112, section 5.2: a value with one fold more, read as one space. A
+// value of no text yet begins with the fold's, since no value begins with
+// white space.
+fn folded(value : String, text : String) : String =
+    if value == "" then text else value <> " " <> text
+
+// The header without the spaces that folds of no text left at the end of its
+// value, since no value ends with white space.
+fn withoutLastFolds(header : Header) : Header =
+    if Bytes.endsWith(String.toUtf8(header.value), <<' ':utf8>>) then
+        Header(..header, value = trimmedText(header.value))
+    else
+        header
+
+// design §5: the header a line without its ending writes: a token, a `:`
+// directly after it, and the value.
+fn headerOf(content : Bytes) : Option(Header) = {
+    let size = tokenSize(content, 0);
+    match content {
+        <<name:size(size)-bytes, ':':utf8, value:bytes>> when size > 0 -> {
+            let name <- String.fromUtf8(name);
+            let value <- valueOf(value);
+            Some(Header(=name, =value))
+        }
+      | _ ->
+            None
+    }
+}
+
+// design §5: the text of a value, or of a line of one, without the white
+// space before and after it. One that holds a carriage return or U+0000,
+// which RFC 9110, section 5.5 has a recipient refuse, is `None`, as is one
+// that is not UTF-8, which no `String` holds.
+fn valueOf(bytes : Bytes) : Option(String) = {
+    let value = trimmed(bytes);
+    if isPlain(value) then String.fromUtf8(value) else None
+}
+
+// Whether the bytes hold no carriage return, line feed or U+0000.
 fn isPlain(bytes : Bytes) : Bool =
     match bytes {
         <<byte, rest:bytes>> when byte != 0x0D && byte != 0x0A && byte != 0 -> isPlain(rest)
@@ -613,13 +651,13 @@ fn isPlain(bytes : Bytes) : Bool =
       | _ -> false
     }
 
-// The bytes without the spaces and tabs before and after them.
+// The bytes without the white space before and after them.
 fn trimmed(bytes : Bytes) : Bytes =
     trimmedEnd(trimmedStart(bytes))
 
-// design §7: the text without the white space before and after it, the
-// spaces and tabs the design's glossary names, which `trimmed` takes off its
-// bytes. What is left of UTF-8 is UTF-8, so the decoding loses nothing.
+// The text without the white space before and after it, the spaces and tabs
+// the design's glossary names, which `trimmed` takes off its bytes. What is
+// left of UTF-8 is UTF-8, so the decoding loses nothing.
 fn trimmedText(text : String) : String =
     String.fromUtf8Lossy(trimmed(String.toUtf8(text)))
 
@@ -637,14 +675,13 @@ fn trimmedEnd(bytes : Bytes) : Bytes = {
     }
 }
 
-// Whether a byte is a space or a tab, which part a request line's words
-// and stand around a header's value.
+// Whether a byte is a space or a tab.
 fn isBlank(byte : Int) : Bool =
     byte == 0x20 || byte == 0x09
 
-// Whether the bytes begin with the empty line, or with the carriage return
-// it may begin with, its line feed still to come.
-fn isHeadEnd(bytes : Bytes) : Bool =
+// Whether the bytes begin with an empty line, or with the carriage return
+// one may begin with, its line feed still to come.
+fn beginsEmptyLine(bytes : Bytes) : Bool =
     match bytes {
         <<'\n':utf8, _:bytes>> -> true
       | <<'\r':utf8, '\n':utf8, _:bytes>> -> true
@@ -652,101 +689,41 @@ fn isHeadEnd(bytes : Bytes) : Bool =
       | _ -> false
     }
 
-// Whether a line the host could not read is an empty one.
-fn isEmptyLine(line : Bytes) : Bool =
-    line == <<'\r':utf8, '\n':utf8>> || line == <<'\n':utf8>>
+// design §5: a line without the line feed it ends in and a carriage return
+// before it.
+fn withoutEnding(line : Bytes) : Bytes =
+    withoutReturn(Bytes.slice(line, 0, Bytes.size(line) - 1))
 
-// The host's `packet_size` for a line that may take `limit` bytes, its line
-// ending among them: the limit, or none, 0, where the bytes are shorter,
-// since no line in them can pass it and the host takes no size past 2^32 -
-// 1. The host refuses a line once it passes the size, before its line feed
-// comes.
-fn packetSize(limit : Int, bytes : Bytes) : Int =
-    if limit > Bytes.size(bytes) then 0 else limit
-
-// The line the bytes begin with, which `rest` follows, without its line
-// feed and a carriage return before it.
-fn lineOf(bytes : Bytes, rest : Bytes) : Bytes =
-    withoutReturn(Bytes.slice(bytes, 0, lineSize(bytes, rest) - 1))
-
-// The size of the line the bytes begin with, which `rest` follows, its
-// line ending among it.
-fn lineSize(bytes : Bytes, rest : Bytes) : Int =
-    Bytes.size(bytes) - Bytes.size(rest)
-
-// The line without the carriage return before its line feed.
+// The bytes before a line feed without a carriage return that ends them.
 fn withoutReturn(content : Bytes) : Bytes =
     if Bytes.endsWith(content, <<'\r':utf8>>) then
         Bytes.slice(content, 0, Bytes.size(content) - 1)
     else
         content
 
-// The words of a line without its ending, at most four, `count` of them
-// read: the runs of bytes between spaces and tabs, at which RFC 9112,
-// section 3 parts a request line. The section lets a recipient part one at
-// a bare carriage return, a vertical tab and a form feed too, which the
-// host refuses between words; so a bare carriage return stays in its word,
-// where a target holds none.
-fn words(line : Bytes, count : Int, acc : List(Bytes)) : List(Bytes) =
-    match line {
-        <<byte, rest:bytes>> when count < 4 ->
-            if isBlank(byte) then
-                words(rest, count, acc)
-            else {
-                let size = wordSize(line, 0);
-                words(Bytes.drop(line, size), count + 1, Bytes.slice(line, 0, size) :: acc)
-            }
-      | _ ->
-            List.reverse(acc)
-    }
-
-fn wordSize(bytes : Bytes, size : Int) : Int =
+// RFC 9110, section 5.6.2: how many bytes at the start are a token's
+// characters, the ASCII letters and digits and ``!#$%&'*+-.^_`|~``.
+fn tokenSize(bytes : Bytes, size : Int) : Int =
     match bytes {
-        <<byte, rest:bytes>> when !isBlank(byte) -> wordSize(rest, size + 1)
+        <<byte, rest:bytes>> when isTokenByte(byte) -> tokenSize(rest, size + 1)
       | _ -> size
-    }
-
-// Whether a word is a version, `HTTP/`, a digit, `.` and a digit.
-fn isVersion(word : Bytes) : Bool =
-    match word {
-        <<'H':utf8, 'T':utf8, 'T':utf8, 'P':utf8, '/':utf8, major, '.':utf8, minor>> ->
-            isDigit(major) && isDigit(minor)
-      | _ ->
-            false
-    }
-
-// Whether a word is a status, three digits from 100 to 999.
-fn isStatus(word : Bytes) : Bool =
-    match word {
-        <<hundreds, tens, ones>> ->
-            hundreds != 0x30 && isDigit(hundreds) && isDigit(tens) && isDigit(ones)
-      | _ ->
-            false
-    }
-
-fn isDigit(byte : Int) : Bool =
-    byte >= 0x30 && byte <= 0x39
-
-// design §5: whether a target is written in the visible ASCII
-// characters, so that a raw UTF-8 byte is refused.
-fn isTarget(bytes : Bytes) : Bool =
-    match bytes {
-        <<byte, rest:bytes>> when byte >= 0x21 && byte <= 0x7E -> isTarget(rest)
-      | <<>> -> true
-      | _ -> false
     }
 
 /// The request whose head `socket` sends after the bytes `carried`, read
 /// within `ms` milliseconds, and the bytes read after its head.
 ///
 /// `carried` is what an earlier read took past its head, and is read first;
-/// the socket is read only where it holds no whole head. The milliseconds
-/// bound the whole head and not each read. `Socket(Timeout)` is the
-/// milliseconds passed before the head ended, and `Socket(Closed)` the
-/// connection closed before it. `Protocol(error)` is the head refused, as
-/// `parseRequest` refuses it, as soon as the bytes cannot fit the limits,
-/// though no line feed comes after them. It never answers `Protocol(BodyTooLarge)`,
-/// which a body's read alone finds.
+/// the socket is read only where `carried` holds no whole head and nothing
+/// that is refused. The milliseconds bound the whole head and not each read.
+/// `Socket(Timeout)` is the milliseconds passed before the head ended, and
+/// `Socket(Closed)` the connection closed before it. Given fewer than 1
+/// millisecond, it reads nothing from the socket and answers what `carried`
+/// decides, the head or its refusal, and otherwise `Socket(Timeout)`.
+///
+/// `Protocol(error)` is the head refused, as `parseRequest` refuses it: as
+/// soon as the bytes cannot fit the limits, though no line feed comes after
+/// them. It never answers `Protocol(BodyTooLarge)`, which a body's read alone
+/// finds.
 ///
 /// ### Examples
 ///
@@ -765,14 +742,8 @@ fn isTarget(bytes : Bytes) : Bool =
 export fn readRequest(socket : Address(Tcp.SocketMsg),
                       carried : Bytes,
                       limits : Limits,
-                      ms : Int) : Either(SocketError, #(Request, Bytes)) = {
-    let deadline = Clock.monotonic() + ms;
-    readHead(HeadReading(read = fn(ms) = Tcp.read(socket, ms),
-                         =deadline,
-                         =limits,
-                         first = fn(bytes) = requestHeading(bytes, limits, 1)),
-             carried)
-}
+                      ms : Int) : Either(SocketError, #(Request, Bytes)) =
+    requestHead(timed(fn(ms) = Tcp.read(socket, ms), limits, ms), carried)
 
 /// The response whose head `socket` sends after the bytes `carried`, read
 /// within `ms` milliseconds, and the bytes read after its head, as
@@ -820,85 +791,16 @@ export fn readRequest(socket : Address(Tcp.SocketMsg),
 export fn readResponse(socket : Address(Tcp.SocketMsg),
                        carried : Bytes,
                        limits : Limits,
-                       ms : Int) : Either(SocketError, #(Response, Bytes)) = {
+                       ms : Int) : Either(SocketError, #(Response, Bytes)) =
+    responseHead(timed(fn(ms) = Tcp.read(socket, ms), limits, ms), carried)
+
+// How a head is read by `read`, given the milliseconds left and answering the
+// bytes that come next, as `Tcp.read` over a socket, all of it within `ms`
+// milliseconds from now.
+fn timed(read : (Int) -> Either(Io.Error, Bytes), limits : Limits, ms : Int) : HeadReading = {
     let deadline = Clock.monotonic() + ms;
-    readHead(HeadReading(read = fn(ms) = Tcp.read(socket, ms),
-                         =deadline,
-                         =limits,
-                         first = fn(bytes) = responseHeading(bytes, limits)),
-             carried)
+    HeadReading(=limits, more = fn(bytes) = received(read, bytes, deadline))
 }
-
-// What reads a head: its read, given the milliseconds left and answering
-// the bytes that come next, `Tcp.read` over a socket; the deadline on the
-// monotonic clock; the limits; and the reading of a request's first line
-// or a response's.
-type HeadReading(a) = HeadReading(
-    // a function, so that a case can give the reader one piece to each read
-    read : (Int) -> Either(Io.Error, Bytes),
-    deadline : Int,
-    limits : Limits,
-    first : (Bytes) -> Either(Error, Option(Heading(a))))
-
-// design §8: the head the bytes begin with, read on while it is
-// incomplete, each read given what is left until the deadline.
-//
-// A line is read again only where its reading can answer otherwise than
-// the last: where the new bytes hold a line feed, which may end it, or
-// where they reach the size at which a limit passes inside it, where the
-// host refuses it. A header line is read again from its own start, and the
-// lines before it are not, so that each line is read at most three times
-// however the bytes come: where the host waited for the byte after it,
-// which shows that the line is no fold, once more with a byte that begins
-// none, `isRefusedAhead`'s, and again once that byte comes.
-fn readHead(reading : HeadReading(a), bytes : Bytes) : Either(SocketError, #(a, Bytes)) =
-    match reading.first(bytes) {
-        Right(Some(heading)) ->
-            readHeaderLines(reading, headerLines(heading, reading.limits))
-      | Right(None) -> {
-            let more <- readOn(reading, bytes, firstPassing(bytes, reading.limits));
-            readHead(reading, more)
-        }
-      | Left(error) ->
-            Left(Protocol(error))
-    }
-
-// The head the header lines lead to, read on while they stop partway.
-fn readHeaderLines(reading : HeadReading(a),
-                   step : Either(Error, Step(a))) : Either(SocketError, #(a, Bytes)) =
-    match step {
-        Right(Done(=head, =rest)) ->
-            Right(#(head, rest))
-      | Right(Partway(heading)) -> {
-            let room = Int.min(reading.limits.line, reading.limits.headers - heading.taken);
-            let more <- readOn(reading, heading.rest, room);
-            readHeaderLines(reading, headerLines(Heading(..heading, rest = more), reading.limits))
-        }
-      | Left(error) ->
-            Left(Protocol(error))
-    }
-
-// The bytes with what the reading's read answers after them, read on until
-// the new bytes hold a line feed or the bytes reach `passing`.
-fn readOn(reading : HeadReading(a), bytes : Bytes, passing : Int) : Either(SocketError, Bytes) = {
-    let more <- received(reading.read, bytes, reading.deadline);
-    let arrived = Bytes.drop(more, Bytes.size(bytes));
-    if Bytes.contains(arrived, <<'\n':utf8>>) || Bytes.size(more) >= passing then
-        Right(more)
-    else
-        readOn(reading, more, passing)
-}
-
-// The size the bytes may reach with no line feed more before the first
-// line passes the line's limit, after the one empty line a request may
-// begin with.
-fn firstPassing(bytes : Bytes, limits : Limits) : Int =
-    if Bytes.startsWith(bytes, <<'\r':utf8, '\n':utf8>>) then
-        2 + limits.line
-    else if Bytes.startsWith(bytes, <<'\n':utf8>>) then
-        1 + limits.line
-    else
-        limits.line
 
 // The bytes with what `read` answers next after them, `read` given the
 // milliseconds until the deadline, as `Tcp.read` waits on a socket. A
@@ -951,7 +853,9 @@ fn received(read : (Int) -> Either(Io.Error, Bytes),
 /// `carried` is what the head's reader took past the head, and is read
 /// first. The milliseconds bound the whole body and not each read.
 /// `Socket(Timeout)` is the milliseconds passed before the body ended, and
-/// `Socket(Closed)` the connection closed before it.
+/// `Socket(Closed)` the connection closed before it. Given fewer than 1
+/// millisecond, it reads nothing from the socket and answers what `carried`
+/// decides, the body or its refusal, and otherwise `Socket(Timeout)`.
 ///
 /// `limit` counts the body's bytes as they come, the chunks' sizes, their
 /// extensions and the trailers among them. A body past it is
@@ -1922,20 +1826,19 @@ fn isPlainValue(header : Header) : Bool =
 // RFC 9110, section 5.6.2: whether the bytes are a token, one or more of
 // the ASCII letters and digits and of ``!#$%&'*+-.^_`|~``.
 fn isToken(bytes : Bytes) : Bool =
-    !Bytes.isEmpty(bytes) && isTokenBytes(bytes)
+    !Bytes.isEmpty(bytes) && tokenSize(bytes, 0) == Bytes.size(bytes)
 
-fn isTokenBytes(bytes : Bytes) : Bool =
-    match bytes {
-        <<byte, rest:bytes>> when isTokenByte(byte) -> isTokenBytes(rest)
-      | <<>> -> true
-      | _ -> false
-    }
-
+// Whether a byte is a character of a token: the capital letters; `^`, `_`
+// and `` ` ``, which stand before the small letters; the digits; `#`, `$`,
+// `%`, `&` and `'` in their order; and `-`, `!`, `*`, `+`, `.`, `|` and `~`.
+// The ranges are written out since every head's names are read by them, and
+// a search for the byte among a token's characters is slower.
 fn isTokenByte(byte : Int) : Bool =
-    isDigit(byte)
-        || (byte >= 0x41 && byte <= 0x5A)
-        || (byte >= 0x61 && byte <= 0x7A)
-        || Bytes.contains(String.toUtf8("!#$%&'*+-.^_`|~"), <<byte>>)
+    (byte >= 0x41 && byte <= 0x5A)
+        || (byte >= 0x5E && byte <= 0x7A)
+        || isDigit(byte)
+        || (byte >= 0x23 && byte <= 0x27)
+        || List.contains([0x2D, 0x21, 0x2A, 0x2B, 0x2E, 0x7C, 0x7E], byte)
 
 /// One chunk of the chunked transfer coding, RFC 9112, section 7.1: the
 /// size of `bytes` in hexadecimal, a carriage return and a line feed, the
@@ -2408,6 +2311,14 @@ fn headOf(parsed : Either(Error, Parsed(a))) : Option(a) =
       | _ -> None
     }
 
+// The head a parse found, or none where it is incomplete, or its refusal.
+fn outcome(parsed : Either(Error, Parsed(a))) : Either(Error, Option(a)) =
+    Either.map(parsed, fn(found) = headOf(Right(found)))
+
+// Whether a parse found a whole head, or its refusal.
+fn isWhole(parsed : Either(Error, Parsed(a))) : Either(Error, Bool) =
+    Either.map(outcome(parsed), Option.isSome)
+
 // The request whose head the text holds, within the default limits, or none.
 fn requestOf(text : String) : Option(Request) =
     headOf(parseRequest(String.toUtf8(text), defaultLimits))
@@ -2458,6 +2369,24 @@ let rfcResponse =
                                 rest = String.toUtf8("Hello"))))
     })
 
+// design §2: read from the sources, which stand where `make test` runs.
+let ernestAlone =
+    Test.Case(name = "the package holds one module, which declares nothing foreign", run = fn() = {
+        let modules =
+            Either.map(Fs.list(Path("src"), 5000),
+                       fn(entries) =
+                           List.filter(List.map(entries, fn(entry) = Path.toString(entry.path)),
+                                       fn(path) = String.endsWith(path, ".ern")));
+        let foreignLines =
+            Either.map(Fs.read(Path("src/http.ern"), 5000),
+                       fn(source) =
+                           List.filter(String.lines(String.fromUtf8Lossy(source)),
+                                       fn(line) =
+                                           String.startsWith(line, "foreign ")
+                                               || String.startsWith(line, "export foreign ")));
+        Test.equal(#(modules, foreignLines), #(Right(["src/http.ern"]), Right([])))
+    })
+
 // design §3: written with the code.
 let namedValues =
     Test.Case(name = "http11 writes HTTP/1.1, and defaultLimits lets in a line of 8192 bytes",
@@ -2474,7 +2403,8 @@ let namedValues =
                              #(Some("HTTP/1.1 204 No Content\r\n\r\n"), true, Left(LineTooLong)))
               })
 
-// design §4
+// design §4, §5: a target no URI is written as is kept too, which `target`
+// answers `None` for.
 let targetForms =
     Test.Case(name = "RFC 9112's four forms of a target are kept as written", run = fn() = {
         let lines =
@@ -2482,7 +2412,8 @@ let targetForms =
              "GET http://www.example.org/pub/WWW/TheProject.html HTTP/1.1",
              "CONNECT www.example.com:80 HTTP/1.1",
              "OPTIONS * HTTP/1.1",
-             "get /a%20b HTTP/1.1"];
+             "get /a%20b HTTP/1.1",
+             "GET http://h:1x/ HTTP/1.1"];
         let read =
             fn(line : String) =
                 Option.map(requestOf("\{line}\r\n\r\n"),
@@ -2492,7 +2423,8 @@ let targetForms =
                     Some(#("GET", "http://www.example.org/pub/WWW/TheProject.html")),
                     Some(#("CONNECT", "www.example.com:80")),
                     Some(#("OPTIONS", "*")),
-                    Some(#("get", "/a%20b"))])
+                    Some(#("get", "/a%20b")),
+                    Some(#("GET", "http://h:1x/"))])
     })
 
 // The target `target` reads in a request of the method.
@@ -2719,9 +2651,12 @@ let everyPrefix =
                    [])
     })
 
-// design §5
+// design §5: a request line whose words are too few, too many or not of their
+// forms, a header line that is not a token, a `:` and a value, a value that
+// holds what none may, a request's fold, a second empty line before a request
+// line, and one before a status line.
 let malformed =
-    Test.Case(name = "a head the host cannot read, or Ernest refuses, is malformed", run = fn() = {
+    Test.Case(name = "a first line or a header line of another form is malformed", run = fn() = {
         let texts =
             ["GET /\r\n\r\n",
              "GET  HTTP/1.1\r\n\r\n",
@@ -2766,10 +2701,10 @@ let malformed =
     })
 
 // design §5: a request line's words, and a status line's, are parted at
-// runs of spaces and tabs, the phrase after a status dropped, an empty
-// one among them, and a method, a target and a header's name are read as
-// the client wrote them, where the host reads a name it knows as its own
-// atom and recapitalizes one it does not; a status below 100 is no status.
+// runs of spaces and tabs, those after a first line's last word dropped, and
+// the phrase after a status dropped, an empty one among them. A method, a
+// target and a header's name are read as the client wrote them. A status
+// below 100 is no status.
 let asWritten =
     Test.Case(name = "a line's words are parted at runs of blanks, and read as written",
               run = fn() = {
@@ -2804,8 +2739,17 @@ let asWritten =
                                 Some(#(0, 200))]))
               })
 
-// design §5: written with the code; an empty line alone is no request
-// yet, and the line's limit is the request line's.
+// What a request's reader answers of the texts, which come one to each read,
+// and then the connection's close, within the limits.
+fn requestInPieces(texts : List(String), limits : Limits) : Either(SocketError, #(Request, Bytes)) =
+    paced(texts, fn(read) = requestHead(timed(read, limits, 1000), <<>>))
+
+// What a response's reader answers of the texts, as `requestInPieces` has it.
+fn responseInPieces(texts : List(String),
+                    limits : Limits) : Either(SocketError, #(Response, Bytes)) =
+    paced(texts, fn(read) = responseHead(timed(read, limits, 1000), <<>>))
+
+// design §5: an empty line alone is no request yet.
 let emptyLineSkipped =
     Test.Case(name = "one empty line before a request line is skipped, on a socket too",
               run = fn() =
@@ -2816,8 +2760,6 @@ let emptyLineSkipped =
                                List.map(["\r\n", "\r", "\n\r"],
                                         fn(text) =
                                             parseRequest(String.toUtf8(text), defaultLimits)),
-                               parseRequest(String.toUtf8("\r\nGET / HTTP/1.1\r\n\r\n"),
-                                            Limits(line = 1, headers = 0)),
                                served(["GET /b HTTP/1.1\r\n\r\n"],
                                       StaysOpen,
                                       fn(socket) =
@@ -2828,56 +2770,129 @@ let emptyLineSkipped =
                                                      fn(#(request, _)) = request.target))),
                              #([Some("/a"), Some("/a")],
                                [Right(Incomplete), Right(Incomplete), Right(Incomplete)],
-                               Left(LineTooLong),
                                Right(Right("/b")))))
 
-// design §5: a regression test; the host read these as 20, 2000 and 200.
+// design §5, §8: one empty line is skipped and no second, where each comes in
+// a read of its own.
+let secondEmptyLine =
+    Test.Case(name = "a second empty line before a request line is malformed on a socket",
+              run = fn() =
+                  Test.equal(#(served(["\r\nGET / HTTP/1.1\r\n\r\n"],
+                                      StaysOpen,
+                                      fn(socket) =
+                                          readRequest(socket,
+                                                      String.toUtf8("\r\n"),
+                                                      defaultLimits,
+                                                      1000)),
+                               requestInPieces(["\n", "\n", "GET / HTTP/1.1\n\n"], defaultLimits)),
+                             #(Right(Left(Protocol(Malformed))), Left(Protocol(Malformed)))))
+
+// design §5: the empty line that is skipped is within the line's limit, its
+// ending counted, and the request line after it has the whole limit again,
+// with a line feed and without one.
+let emptyLineLimit =
+    Test.Case(name = "a skipped empty line and the request line after it each have the limit",
+              run = fn() = {
+                  let parse =
+                      fn(text, line) =
+                          isWhole(parseRequest(String.toUtf8(text),
+                                               Limits(..defaultLimits, =line)));
+                  // a request line of 24 bytes
+                  let head = "\r\nGET /abcdefgh HTTP/1.1\r\n\r\n";
+                  // 21 bytes of one, which may still end within 22
+                  let unended = "GET /abcdefghijklmnop";
+                  let inPieces =
+                      fn(line) = requestInPieces(["\r\n", unended], Limits(..defaultLimits, =line));
+                  Test.equal(#([parse("\r\n", 2),
+                                parse("\n", 1),
+                                parse("\r\n", 1),
+                                parse(head, 24),
+                                parse(head, 23),
+                                parse("\r\n\{unended}", 22),
+                                parse("\r\n\{unended}", 21)],
+                               List.map([22, 21], inPieces)),
+                             #([Right(false),
+                                Right(false),
+                                Left(LineTooLong),
+                                Right(true),
+                                Left(LineTooLong),
+                                Right(false),
+                                Left(LineTooLong)],
+                               [Left(Socket(Io.Closed)), Left(Protocol(LineTooLong))]))
+              })
+
+// design §5: a status of two digits or of four, one below 100 written in
+// three and one that white space parts are no status, and 100 and 999 are.
 let threeDigits = Test.Case(name = "a status line's status is three digits", run = fn() = {
-    let read = fn(text) = parseResponse(String.toUtf8(text), defaultLimits);
-    Test.equal(List.map(["HTTP/1.1 20 OK\r\n\r\n",
-                         "HTTP/1.1 2000 OK\r\n\r\n",
-                         "HTTP/1.1 0200 OK\r\n\r\n",
-                         "HTTP/1.1 2 00 OK\r\n\r\n",
-                         "HTTP/1.1 20\r\n\r\n",
-                         "HTTP/1.1 200 OK\r\n\r\n"],
-                        read),
-               [Left(Malformed),
-                Left(Malformed),
-                Left(Malformed),
-                Left(Malformed),
-                Left(Malformed),
-                Right(Parsed(head = Response(version = http11, status = 200, headers = []),
-                             rest = <<>>))])
+    let read =
+        fn(status : String) =
+            Either.map(outcome(parseResponse(String.toUtf8("HTTP/1.1 \{status}\r\n\r\n"),
+                                             defaultLimits)),
+                       fn(head) = Option.map(head, fn(response) = response.status));
+    Test.equal(#(List.map(["20 OK", "2000 OK", "0200 OK", "2 00 OK", "20", "099 OK", "2x0 OK", ""],
+                          read),
+                 List.map(["200 OK", "100 Continue", "999"], read)),
+               #(List.repeat(Left(Malformed), 8),
+                 [Right(Some(200)), Right(Some(100)), Right(Some(999))]))
 })
 
-// design §5: written with the code.
+// design §5: a fold that holds nothing is a space too, but for those before a
+// value's text and after it, which are white space around the value. A line
+// that begins with white space after a status line folds no header.
 let responseFolds =
     Test.Case(name = "a response's header folded over lines is read with each fold one space",
               run = fn() = {
-                  let text = "HTTP/1.1 200 OK\r\nX: a \r\n\t b\r\n c\r\nY: d\r\n\r\n";
-                  let bareReturn = "HTTP/1.1 200 OK\r\nX: a\r\r\n b\r\n\r\n";
-                  let headers = fn(text : String) = {
-                      let bytes = String.toUtf8("HTTP/1.1 200 OK\r\n\{text}");
-                      Option.map(headOf(parseResponse(bytes, defaultLimits)),
-                                 fn(response) = response.headers)
-                  };
-                  Test.equal(#(Option.map(headOf(parseResponse(String.toUtf8(text), defaultLimits)),
-                                          fn(response) = response.headers),
-                               List.map(["X:\r\n b\r\n\r\n",
-                                         "X: a\n b\n\n",
-                                         "X: a\r\n \r\n b\r\n\r\n"],
-                                        headers),
-                               parseResponse(String.toUtf8(bareReturn), defaultLimits),
-                               parseRequest(String.toUtf8("GET / HTTP/1.1\r\nX: a\r\n b\r\n\r\n"),
-                                            defaultLimits)),
-                             #(Some([Header(name = "X", value = "a b c"),
-                                     Header(name = "Y", value = "d")]),
-                               [Some([Header(name = "X", value = "b")]),
-                                Some([Header(name = "X", value = "a b")]),
-                                Some([Header(name = "X", value = "a  b")])],
-                               Left(Malformed),
-                               Left(Malformed)))
+                  let read =
+                      fn(lines : String) =
+                          Either.map(outcome(parseResponse(String.toUtf8("HTTP/1.1 200 OK\r\n"
+                                                                             <> "\{lines}\r\n"),
+                                                           defaultLimits)),
+                                     fn(head) =
+                                         Option.map(head,
+                                                    fn(response) =
+                                                        List.map(response.headers,
+                                                                 fn(header) = header.value)));
+                  Test.equal(#(List.map(["X: a \r\n\t b\r\n c\r\nY: d\r\n",
+                                         "X:\r\n b\r\n",
+                                         "X: a\n b\n",
+                                         "X: a\r\n \r\n b\r\n",
+                                         "X:\r\n \r\n b\r\n",
+                                         "X: a\r\n \r\n\t\r\nY: b\r\n",
+                                         "X:\r\n \r\n"],
+                                        read),
+                               List.map(["X: a\r\r\n b\r\n",
+                                         "X: a\r\n b\u{0}\r\n",
+                                         " X: a\r\n",
+                                         " \r\n"],
+                                        read)),
+                             #([Right(Some(["a b c", "d"])),
+                                Right(Some(["b"])),
+                                Right(Some(["a b"])),
+                                Right(Some(["a  b"])),
+                                Right(Some(["b"])),
+                                Right(Some(["a", "b"])),
+                                Right(Some([""]))],
+                               List.repeat(Left(Malformed), 4)))
               })
+
+// design §5, §8: each fold comes in a read of its own, cut after its line
+// feed, after its white space and within its text.
+let foldsInPieces =
+    Test.Case(name = "a response's header whose folds come in pieces is read whole",
+              run = fn() =
+                  Test.equal(Either.map(responseInPieces(["HTTP/1.1 200 OK\r\nX: a\r\n",
+                                                          " b\r\n",
+                                                          "\t",
+                                                          "c\r\n ",
+                                                          "de",
+                                                          "f\r\n",
+                                                          "Y: g\r\n",
+                                                          "\r\n"],
+                                                         defaultLimits),
+                                        fn(#(response, rest)) = #(response.headers, rest)),
+                             Right(#([Header(name = "X", value = "a b c def"),
+                                      Header(name = "Y", value = "g")],
+                                     <<>>))))
 
 // design §5
 let lineTooLong =
@@ -2886,18 +2901,20 @@ let lineTooLong =
                   // 24 bytes
                   let line = "GET /abcdefgh HTTP/1.1\r\n";
                   Test.equal(#(headOf(parseRequest(String.toUtf8("\{line}\r\n"),
-                                                   Limits(line = 24, headers = 0))),
-                               parseRequest(String.toUtf8(line), Limits(line = 23, headers = 0)),
+                                                   Limits(..defaultLimits, line = 24))),
+                               parseRequest(String.toUtf8(line),
+                                            Limits(..defaultLimits, line = 23)),
                                parseRequest(String.toUtf8("GET /abcdefghijklmnopqrstuvwxyz"),
-                                            Limits(line = 23, headers = 0)),
+                                            Limits(..defaultLimits, line = 23)),
                                // 21 bytes, which may still end in time
                                List.map([21, 22],
                                         fn(limit) =
                                             parseRequest(String.toUtf8("GET /abcdefghijklmnop"),
-                                                         Limits(line = limit, headers = 0))),
-                               parseRequest(String.toUtf8(line), Limits(line = 0, headers = 0)),
-                               parseRequest(String.toUtf8(line), Limits(line = -1, headers = 0)),
-                               parseRequest(<<>>, Limits(line = 0, headers = 0))),
+                                                         Limits(..defaultLimits, line = limit))),
+                               parseRequest(String.toUtf8(line), Limits(..defaultLimits, line = 0)),
+                               parseRequest(String.toUtf8(line),
+                                            Limits(..defaultLimits, line = -1)),
+                               parseRequest(<<>>, Limits(..defaultLimits, line = 0))),
                              #(Some(Request(method = "GET",
                                             target = "/abcdefgh",
                                             version = http11,
@@ -2910,6 +2927,38 @@ let lineTooLong =
                                Right(Incomplete)))
               })
 
+// design §5: a status line meets the line's limit as a request line does,
+// and one past it is too long whatever its form.
+let statusLineTooLong =
+    Test.Case(name = "a status line past the limit is too long, a malformed one among them",
+              run = fn() = {
+                  let parse =
+                      fn(text, line) =
+                          isWhole(parseResponse(String.toUtf8(text),
+                                                Limits(..defaultLimits, =line)));
+                  // a line of 17 bytes
+                  let head = "HTTP/1.1 200 OK\r\n\r\n";
+                  Test.equal([parse(head, 17),
+                              parse(head, 16),
+                              parse(head, 0),
+                              parse(head, -1),
+                              parse("junk\r\n", 6),
+                              parse("junk\r\n", 5),
+                              parse("\r\n", 1),
+                              // 15 bytes, which may still end within 16
+                              parse("HTTP/1.1 200 OK", 16),
+                              parse("HTTP/1.1 200 OK", 15)],
+                             [Right(true),
+                              Left(LineTooLong),
+                              Left(LineTooLong),
+                              Left(LineTooLong),
+                              Left(Malformed),
+                              Left(LineTooLong),
+                              Left(LineTooLong),
+                              Right(false),
+                              Left(LineTooLong)])
+              })
+
 // design §5
 let headersTooLarge =
     Test.Case(name = "a header line past the line's limit, and headers past theirs, are too large",
@@ -2918,13 +2967,17 @@ let headersTooLarge =
                   let text = "GET / HTTP/1.1\r\nX: a\r\nY: b\r\n\r\n";
                   let long = "GET / HTTP/1.1\r\nX: abcdefghijklmn\r\n\r\n";
                   Test.equal(#(headOf(parseRequest(String.toUtf8(text),
-                                                   Limits(line = 16, headers = 12))),
-                               parseRequest(String.toUtf8(text), Limits(line = 16, headers = 11)),
-                               parseRequest(String.toUtf8(long), Limits(line = 16, headers = 1000)),
+                                                   Limits(..defaultLimits,
+                                                          line = 16,
+                                                          headers = 12))),
+                               parseRequest(String.toUtf8(text),
+                                            Limits(..defaultLimits, line = 16, headers = 11)),
+                               parseRequest(String.toUtf8(long),
+                                            Limits(..defaultLimits, line = 16, headers = 1000)),
                                parseRequest(String.toUtf8("GET / HTTP/1.1\r\nX: a\r\nY"),
-                                            Limits(line = 16, headers = 5)),
+                                            Limits(..defaultLimits, line = 16, headers = 5)),
                                parseRequest(String.toUtf8("GET / HTTP/1.1\r\nX: a\r\nYYYY"),
-                                            Limits(line = 100, headers = 10))),
+                                            Limits(..defaultLimits, line = 100, headers = 10))),
                              #(Some(Request(method = "GET",
                                             target = "/",
                                             version = http11,
@@ -2936,19 +2989,19 @@ let headersTooLarge =
                                Left(HeadersTooLarge)))
               })
 
-// design §5: a header line may take what the headers' limit leaves, or
-// the line's where that is less, and is refused at the bytes that pass
-// it, before its line feed comes; the empty line that ends the head is
-// no header line, and may take the line's limit. A regression test: the
-// limit was found only after the line's end.
+// design §5: a header line may take what the headers' limit leaves, or the
+// line's where that is less, and is refused at the bytes that pass it, before
+// its line feed comes. The empty line that ends the head, of a carriage
+// return and a line feed or of a line feed alone, is no header line, and may
+// take the line's limit.
 let headersInLine =
     Test.Case(name = "a header line is refused at the bytes that pass what the limits leave",
               run = fn() = {
                   let head = "GET / HTTP/1.1\r\nX: a\r\n";
                   let read =
                       fn(text, line, headers) =
-                          Either.map(parseRequest(String.toUtf8(text), Limits(=line, =headers)),
-                                     fn(parsed) = Option.isSome(headOf(Right(parsed))));
+                          isWhole(parseRequest(String.toUtf8(text),
+                                               Limits(..defaultLimits, =line, =headers)));
                   Test.equal([read("GET / HTTP/1.1\r\nX: abcdefghijklm", 16, 100),
                               read("GET / HTTP/1.1\r\nX: abcdefghijkl", 16, 100),
                               read("\{head}YYY", 100, 10),
@@ -2956,10 +3009,11 @@ let headersInLine =
                               read(head <> String.repeat("Y", 90), 100, 10),
                               read("GET / HTTP/1.1\r\nX", 100, 0),
                               read("\{head}\r\nrest", 100, 6),
+                              read("\{head}\nrest", 100, 6),
+                              read("\{head}\r", 100, 6),
+                              read("\{head}\rrest", 100, 6),
                               read("GET / HTTP/1.1\r\n\r\n", 100, 0),
-                              read("\{head}\r\n", 100, -1),
-                              // 2^40, past the most the host's size takes
-                              read("\{head}\r\n", 1099511627776, 1099511627776)],
+                              read("\{head}\r\n", 100, -1)],
                              [Left(HeadersTooLarge),
                               Right(false),
                               Right(false),
@@ -2968,38 +3022,148 @@ let headersInLine =
                               Left(HeadersTooLarge),
                               Right(true),
                               Right(true),
+                              Right(false),
                               Left(HeadersTooLarge),
-                              Right(true)])
+                              Right(true),
+                              Left(HeadersTooLarge)])
               })
 
-// design §8: a regression test, written after the code: the empty line
-// split between the carried bytes and the socket, its carriage return
-// carried and its line feed read, once the header lines have spent the
-// headers' limit, takes the line's limit. It does not cover a split at
-// another byte with the limit spent; `everySplit` reads every split within
-// the default limits.
+// design §5: a header's folds count with it to the line's limit and to the
+// headers', and a header after them has the line's limit again. A request's
+// fold meets the limits as a response's does, and is malformed within them.
+let foldedTooLarge =
+    Test.Case(name = "a header's folds count with it to the line's limit", run = fn() = {
+        // a header of 15 bytes, its fold of 6, and a header of 21; and one of
+        // 27 with two folds
+        let folded = "X: aaaaaaaaaa\r\n bbb\r\n";
+        let next = "Y: aaaaaaaaaaaaaaaa\r\n";
+        let twice = "X: aaaaaaaaaa\r\n bbb\r\n bbb\r\n";
+        let limits = fn(line, headers) = Limits(..defaultLimits, =line, =headers);
+        let response =
+            fn(lines : String, limits) =
+                isWhole(parseResponse(String.toUtf8("HTTP/1.1 200 OK\r\n\{lines}"), limits));
+        let request =
+            fn(lines : String, limits) =
+                parseRequest(String.toUtf8("GET / HTTP/1.1\r\n\{lines}"), limits);
+        Test.equal(#([response("\{folded}\{next}\r\n", limits(21, 42)),
+                      response("\{folded}\{next}\r\n", limits(20, 42)),
+                      response("\{folded}\{next}\r\n", limits(21, 41)),
+                      response("\{twice}\r\n", limits(27, 42)),
+                      response("\{twice}\r\n", limits(26, 42)),
+                      response("X: aaaaaaaaaa\r\n bbbb", limits(21, 42)),
+                      response("X: aaaaaaaaaa\r\n bbbbb", limits(21, 42))],
+                     [request(folded, limits(21, 42)), request(folded, limits(20, 42))]),
+                   #([Right(true),
+                      Left(HeadersTooLarge),
+                      Left(HeadersTooLarge),
+                      Right(true),
+                      Left(HeadersTooLarge),
+                      Right(false),
+                      Left(HeadersTooLarge)],
+                     [Left(Malformed), Left(HeadersTooLarge)]))
+    })
+
+// design §5: a head of as many headers as `headerCount` is read, and one more
+// is refused at its first byte. A fold counts as none, a request's among them,
+// which is malformed. The empty line that ends the head is no header, nor is a
+// carriage return that may begin it.
+let headerCounted =
+    Test.Case(name = "a header past the count is too large at its first byte, and a fold is none",
+              run = fn() = {
+                  let limits = fn(headerCount) = Limits(..defaultLimits, =headerCount);
+                  let request =
+                      fn(lines : String, headerCount) =
+                          Either.map(outcome(parseRequest(String.toUtf8("GET / HTTP/1.1\r\n\{lines}"),
+                                                          limits(headerCount))),
+                                     fn(head) =
+                                         Option.map(head,
+                                                    fn(request) = List.size(request.headers)));
+                  let response =
+                      fn(lines : String, headerCount) =
+                          Either.map(outcome(parseResponse(String.toUtf8("HTTP/1.1 200 OK\r\n\{lines}"),
+                                                           limits(headerCount))),
+                                     fn(head) =
+                                         Option.map(head,
+                                                    fn(response) = List.size(response.headers)));
+                  Test.equal(#([request("X: a\r\nY: b\r\n\r\n", 2),
+                                request("X: a\r\nY: b\r\n\r", 2),
+                                request("X: a\r\nY: b\r\nZ", 2),
+                                request("X: a\r\nY: b\r\n\rZ", 2),
+                                request("X: a\r\nY: b\r\n c\r\n", 2),
+                                request("\r\n", 0),
+                                request("X", 0),
+                                request(" X: a\r\n", 0),
+                                request("\n", -1),
+                                request("X", -1)],
+                               [response("X: a\r\n b\r\n c\r\nY: d\r\n e\r\n\r\n", 2),
+                                response("X: a\r\n b\r\n c\r\nY", 1),
+                                response("\r\n", 0),
+                                response("X", 0)]),
+                             #([Right(Some(2)),
+                                Right(None),
+                                Left(HeadersTooLarge),
+                                Left(HeadersTooLarge),
+                                Left(Malformed),
+                                Right(Some(0)),
+                                Left(HeadersTooLarge),
+                                Left(Malformed),
+                                Right(Some(0)),
+                                Left(HeadersTooLarge)],
+                               [Right(Some(2)),
+                                Left(HeadersTooLarge),
+                                Right(Some(0)),
+                                Left(HeadersTooLarge)]))
+              })
+
+// design §5, §8: the default limits' count, on a socket, where the header past
+// it is refused though no more of it comes.
+let headerCountDefault =
+    Test.Case(name = "the default limits let in 100 headers, and refuse the next as it begins",
+              run = fn() = {
+                  let head = "GET / HTTP/1.1\r\n" <> String.repeat("X: a\r\n", 100);
+                  let read =
+                      fn(sent) =
+                          served([sent],
+                                 StaysOpen,
+                                 fn(socket) =
+                                     Either.map(readRequest(socket,
+                                                            String.toUtf8(head),
+                                                            defaultLimits,
+                                                            1000),
+                                                fn(#(request, _)) = List.size(request.headers)));
+                  Test.equal(#(read("\r\n"), read("X")),
+                             #(Right(Right(100)), Right(Left(Protocol(HeadersTooLarge)))))
+              })
+
+// design §8: once the header lines have spent the headers' limit, the empty
+// line takes the line's limit, whether its carriage return is carried and its
+// line feed read, or it is a line feed alone. `everySplit` reads every split
+// within the default limits.
 let headEndSplit =
     Test.Case(name = "an empty line split across the carried bytes and the socket ends a full head",
-              run = fn() =
-                  Test.equal(served(["\n"],
-                                    StaysOpen,
-                                    fn(socket) =
-                                        Either.map(readRequest(socket,
-                                                               String.toUtf8("GET / HTTP/1.1\r\n"
-                                                                                 <> "X: a\r\n"
-                                                                                 <> "\r"),
-                                                               Limits(line = 100, headers = 6),
-                                                               1000),
-                                                   fn(#(request, rest)) =
-                                                       #(request.headers, rest))),
-                             Right(Right(#([Header(name = "X", value = "a")], <<>>)))))
+              run = fn() = {
+                  let read =
+                      fn(carried) =
+                          served(["\n"],
+                                 StaysOpen,
+                                 fn(socket) =
+                                     Either.map(readRequest(socket,
+                                                            String.toUtf8(carried),
+                                                            Limits(..defaultLimits,
+                                                                   line = 100,
+                                                                   headers = 6),
+                                                            1000),
+                                                fn(#(request, rest)) = #(request.headers, rest)));
+                  Test.equal(List.map(["GET / HTTP/1.1\r\nX: a\r\n\r",
+                                       "GET / HTTP/1.1\r\nX: a\r\n"],
+                                      read),
+                             List.repeat(Right(Right(#([Header(name = "X", value = "a")], <<>>))),
+                                         2))
+              })
 
-// design §5: a regression test, written after the code: a header line
-// refused whatever follows it, one the host cannot read or whose name or
-// value `parseRequest` refuses, was refused only once the byte after it
-// came, so a head that ended with it was incomplete, and on a socket met
-// the deadline. It does not cover a line refused only once a fold after it
-// is read.
+// design §5: a line of another form is refused once its line feed has come,
+// whether no byte follows it, a fold does or the line after it is under way,
+// and a line under way is not judged.
 let refusedLast =
     Test.Case(name = "a head whose last line is refused is malformed before another byte comes",
               run = fn() = {
@@ -3008,31 +3172,40 @@ let refusedLast =
                        "GET / HTTP/1.1\r\n\r\r\n",
                        "GET / HTTP/1.1\r\nX: a\r\nX y: z\n",
                        "GET / HTTP/1.1\r\nX: a\u{0}b\r\n",
-                       "GET / HTTP/1.1\r\n: a\r\n"];
+                       "GET / HTTP/1.1\r\nX: a\r\n b\r\n",
+                       "GET / HTTP/1.1\r\n: a\r\n",
+                       "junk\r\n"];
                   let responses =
-                      ["HTTP/1.1 200 OK\r\njunk\r\n", "HTTP/1.1 200 OK\r\nX: a\u{0}\r\n"];
+                      ["HTTP/1.1 200 OK\r\njunk\r\n",
+                       "HTTP/1.1 200 OK\r\njunk\r\n a",
+                       "HTTP/1.1 200 OK\r\nX: a\u{0}\r\n",
+                       "HTTP/1.1 200 OK\r\nX: a\u{0}\r\n b",
+                       "junk\r\n"];
+                  let underWay =
+                      ["GET / HTTP/1.1\r\nX: a\r\n",
+                       "GET / HTTP/1.1\r\njunk",
+                       "GET / HTTP/1.1\r\nX: a\r\n b",
+                       "junk"];
                   Test.equal(#(List.map(requests,
                                         fn(text) =
                                             parseRequest(String.toUtf8(text), defaultLimits)),
                                List.map(responses,
                                         fn(text) =
                                             parseResponse(String.toUtf8(text), defaultLimits)),
-                               parseRequest(String.toUtf8("GET / HTTP/1.1\r\nX: a\r\n"),
-                                            defaultLimits),
+                               List.map(underWay,
+                                        fn(text) =
+                                            parseRequest(String.toUtf8(text), defaultLimits)),
                                served(["GET / HTTP/1.1\r\njunk\r\n"],
                                       StaysOpen,
                                       fn(socket) = readRequest(socket, <<>>, defaultLimits, 1000))),
                              #(List.repeat(Left(Malformed), List.size(requests)),
                                List.repeat(Left(Malformed), List.size(responses)),
-                               Right(Incomplete),
+                               List.repeat(Right(Incomplete), List.size(underWay)),
                                Right(Left(Protocol(Malformed)))))
               })
 
-// design §2, §5: a regression test, written after the code: a header's
-// name holding U+007F, which the host reads as a token's, was read, in
-// a request and in a response, and a head that ended with its line was
-// incomplete. It does not cover another character the host's table
-// reads otherwise than RFC 9110's token, of which there is none.
+// design §5: U+007F is no character of a token, in a request's header and in a
+// response's.
 let nameToken = Test.Case(name = "a header whose name holds U+007F is malformed", run = fn() = {
     let field = "X\u{7f}Y: a\r\n";
     Test.equal(#(parseRequest(String.toUtf8("GET / HTTP/1.1\r\n\{field}\r\n"), defaultLimits),
@@ -3041,15 +3214,8 @@ let nameToken = Test.Case(name = "a header whose name holds U+007F is malformed"
                #(Left(Malformed), Left(Malformed), Left(Malformed)))
 })
 
-// design §2, §5: a regression test, written after the code: a method
-// holding U+007F, which the host read as a token's, was read, bytes that
-// are exactly an empty line passed a line's limit of 1, which the host does
-// not check for them, and a status line's version past its form was read
-// as the host read it, `HTTP/1.10` as 1.10 and `HTTP/12.3` as 12.3. With
-// them, a line that begins with a blank and a version past its form, a
-// request line's or a status line's, are malformed. It does not cover a
-// line the cases of `malformed`, `asWritten`, `threeDigits` and
-// `lineTooLong` do not name.
+// design §5: white space before a first line's first word, a method that is no
+// token and a version of another form are malformed.
 let firstLines =
     Test.Case(name = "a first line is read by its words, a request's method a token", run = fn() = {
         let requests =
@@ -3057,7 +3223,10 @@ let firstLines =
              "\tGET / HTTP/1.1\r\n\r\n",
              "G\u{7f}T / HTTP/1.1\r\n\r\n",
              "G(T / HTTP/1.1\r\n\r\n",
-             "GET / HTTP/1.1.1\r\n\r\n"];
+             " \r\n",
+             "GET / HTTP/1.1.1\r\n\r\n",
+             "GET / HTTP/1.x\r\n\r\n",
+             "GET / http/1.1\r\n\r\n"];
         let responses =
             [" HTTP/1.1 200 OK\r\n\r\n",
              "HTTP/1.1x 200 OK\r\n\r\n",
@@ -3069,171 +3238,31 @@ let firstLines =
         Test.equal(#(List.map(requests,
                               fn(text) = parseRequest(String.toUtf8(text), defaultLimits)),
                      List.map(responses,
-                              fn(text) = parseResponse(String.toUtf8(text), defaultLimits)),
-                     parseRequest(String.toUtf8("\r\n"), Limits(line = 1, headers = 0))),
+                              fn(text) = parseResponse(String.toUtf8(text), defaultLimits))),
                    #(List.repeat(Left(Malformed), List.size(requests)),
-                     List.repeat(Left(Malformed), List.size(responses)),
-                     Left(LineTooLong)))
+                     List.repeat(Left(Malformed), List.size(responses))))
     })
 
-// design §2: the host's reading of a first line, a request line or a status
-// line, with its version, a status line's status and the bytes after it, the
-// method, the target and the phrase left out; a line that is neither, the
-// empty line among them, is one the host cannot read, and bytes that end
-// inside the line are `More`. Written with the code.
-let hostFirstLine =
-    Test.Case(name = "the host reads a first line's version, a status line's status and the rest",
-              run = fn() =
-                  Test.equal(List.map(["GET http://example.com/x?y HTTP/1.1\r\nHost: a\r\n",
-                                       "HTTP/1.0 404 Not Found\r\n",
-                                       "\r\nGET",
-                                       "X: a\r\n\r\n",
-                                       "GET / HTTP/1.1\r"],
-                                      fn(text) = readFirst(String.toUtf8(text), 0)),
-                             [RequestLine(major = 1,
-                                          minor = 1,
-                                          rest = String.toUtf8("Host: a\r\n")),
-                              StatusLine(major = 1, minor = 0, status = 404, rest = <<>>),
-                              Unreadable(line = String.toUtf8("\r\n"), rest = String.toUtf8("GET")),
-                              Unreadable(line = String.toUtf8("X: a\r\n"),
-                                         rest = String.toUtf8("\r\n")),
-                              More]))
-
-// design §2: the host's reading of a header line, by its name as written,
-// where the host recapitalizes a name, and its value with the white space
-// after it, which the host keeps, and of the empty line, the head's end. A
-// header line is answered once the byte after it shows that no fold follows,
-// and a line the host cannot read with its ending. Written with the code.
-let hostFieldLine =
-    Test.Case(name = "the host reads a header's name as written and its value with blanks after it",
-              run = fn() = {
-                  let ending = String.toUtf8("\r\n");
-                  let unreadable =
-                      List.map(["X", "X y: z", "Host : x", " Host: x", "X(y): z"], String.toUtf8)
-                          <> [String.toUtf8("X") <> <<255>> <> String.toUtf8(": a")];
-                  Test.equal(#(List.map(["sec-websocket-key: \t k \t\r\n\r\n",
-                                         "host: a\nX",
-                                         "\r\nbody",
-                                         "X: a\r\n"],
-                                        fn(text) = readField(String.toUtf8(text), 0)),
-                               List.map(unreadable,
-                                        fn(line) = readField(line <> ending <> ending, 0))),
-                             #([Field(name = "sec-websocket-key",
-                                      value = String.toUtf8("k \t"),
-                                      rest = ending),
-                                Field(name = "host",
-                                      value = String.toUtf8("a"),
-                                      rest = String.toUtf8("X")),
-                                HeadEnd(rest = String.toUtf8("body")),
-                                More],
-                               List.map(unreadable,
-                                        fn(line) =
-                                            Unreadable(line = line <> ending, rest = ending))))
-              })
-
-// design §2: the size the host is given counts a line's ending, and a line
-// past it is refused before its line feed comes. Written with the code.
-let hostSize =
-    Test.Case(name = "the host's size counts a line's ending, and a line past it is too long",
-              run = fn() = {
-                  let line = String.toUtf8("GET /abcdefgh HTTP/1.1\r\n");
-                  // 21 bytes, which may still end within 22
-                  let unended = String.toUtf8("GET /abcdefghijklmnop");
-                  Test.equal(#(Bytes.size(line),
-                               [readFirst(line, 24),
-                                readFirst(line, 23),
-                                readFirst(unended, 21),
-                                readFirst(unended, 22),
-                                readField(String.toUtf8("X: abcdefghijklm"), 16),
-                                readField(String.toUtf8("X: abcdefghijkl"), 16)]),
-                             #(24,
-                               [RequestLine(major = 1, minor = 1, rest = <<>>),
-                                TooLong,
-                                TooLong,
-                                More,
-                                TooLong,
-                                More]))
-              })
-
-// design §2: what `Http` reads again of a request line: the host reads a line
-// of no version as HTTP/0.9's, `GET  HTTP/1.1` among them, and `GET /a\rb`
-// with its bare carriage return in the target; it drops the words after the
-// third, and reads a version past its form. Written with the code.
-let hostRequestLine =
-    Test.Case(name = "the host reads a request line past RFC 9112's form, which Http reads again",
-              run = fn() =
-                  Test.equal(List.map(["GET  HTTP/1.1\r\n",
-                                       "GET /a\rb\r\n",
-                                       "GET / HTTP/1.1 x\r\n",
-                                       "GET / HTTP/1.1x\r\n"],
-                                      fn(text) = readFirst(String.toUtf8(text), 0)),
-                             [RequestLine(major = 0, minor = 9, rest = <<>>),
-                              RequestLine(major = 0, minor = 9, rest = <<>>),
-                              RequestLine(major = 1, minor = 1, rest = <<>>),
-                              RequestLine(major = 1, minor = 1, rest = <<>>)]))
-
-// design §2: what `Http` reads again of a status line: the host reads a
-// status of any count of digits, dropping a leading zero, and a version's
-// numbers of any count of digits. Written with the code, the versions and
-// the status below 100 after it.
-let hostStatusLine =
-    Test.Case(name = "the host reads a status of any count of digits, which Http reads again",
-              run = fn() =
-                  Test.equal(List.map(["HTTP/1.1 0200 OK\r\n",
-                                       "HTTP/1.1 20 OK\r\n",
-                                       "HTTP/1.1 099 Low\r\n",
-                                       "HTTP/1.10 200 OK\r\n",
-                                       "HTTP/12.3 200 OK\r\n"],
-                                      fn(text) = readFirst(String.toUtf8(text), 0)),
-                             [StatusLine(major = 1, minor = 1, status = 200, rest = <<>>),
-                              StatusLine(major = 1, minor = 1, status = 20, rest = <<>>),
-                              StatusLine(major = 1, minor = 1, status = 99, rest = <<>>),
-                              StatusLine(major = 1, minor = 10, status = 200, rest = <<>>),
-                              StatusLine(major = 12, minor = 3, status = 200, rest = <<>>)]))
-
-// design §2: what `Http` reads again of a header: the host reads a header
-// with no name, and answers a folded value with its line break, and a value
-// with a bare carriage return, U+0000 or bytes that are not UTF-8, as
-// written. Written with the code.
-let hostValues =
-    Test.Case(name = "the host reads a header of no name, and any value as written", run = fn() = {
-        let ending = String.toUtf8("\r\n");
-        let sent =
-            List.map(["a\r\n b", "a\rb", "a\u{0}b"], String.toUtf8)
-                <> [String.toUtf8("a") <> <<255>>];
-        let field = fn(value) = readField(String.toUtf8("X: ") <> value <> ending <> ending, 0);
-        Test.equal(#(readField(String.toUtf8(": a\r\n\r\n"), 0), List.map(sent, field)),
-                   #(Field(name = "", value = String.toUtf8("a"), rest = ending),
-                     List.map(sent, fn(value) = Field(name = "X", =value, rest = ending))))
-    })
-
-// design §2: a regression test, written after the code: a method or a
-// header's name holding U+007F, which the host's table reads as a token's, is
-// answered as a line the host cannot read, and a value holding it as written.
-// It does not cover a method the host knows, which it answers as an atom of
-// its own.
-let hostToken =
-    Test.Case(name = "a method or a header's name holding U+007F is a line the host cannot read",
-              run = fn() = {
-                  let ending = String.toUtf8("\r\n");
-                  let requestLine = String.toUtf8("G\u{7f}T / HTTP/1.1\r\n");
-                  let fieldLine = String.toUtf8("X\u{7f}Y: a\r\n");
-                  Test.equal(#(readFirst(requestLine <> ending, 0),
-                               readField(fieldLine <> ending, 0),
-                               readField(String.toUtf8("X: a\u{7f}\r\n\r\n"), 0)),
-                             #(Unreadable(line = requestLine, rest = ending),
-                               Unreadable(line = fieldLine, rest = ending),
-                               Field(name = "X", value = String.toUtf8("a\u{7f}"), rest = ending)))
-              })
-
-// design §5
+// design §5: a method and a name of every character that is a token's, a
+// target of the first and the last visible ASCII character, and a value of
+// characters outside ASCII are among what is read.
 let values =
     Test.Case(name = "a value is read without the white space around it, a name as written",
               run = fn() = {
-                  let text = "GET / HTTP/1.1\r\nx-CUSTOM: \t a b \t \r\nEmpty:\r\n\r\n";
-                  Test.equal(Option.map(requestOf(text), fn(request) = request.headers),
-                             Some([Header(name = "x-CUSTOM", value = "a b"),
-                                   Header(name = "Empty", value = "")]))
+                  let token = "!#$%&'*+-.^_`|~09AZaz";
+                  let text =
+                      "\{token} !~ HTTP/1.1\r\n"
+                          <> "x-CUSTOM: \t a b \t \r\n"
+                          <> "Empty:\r\n"
+                          <> "\{token}:caf\u{e9}: \u{7f}\r\n\r\n";
+                  Test.equal(requestOf(text),
+                             Some(Request(method = token,
+                                          target = "!~",
+                                          version = http11,
+                                          headers = [Header(name = "x-CUSTOM", value = "a b"),
+                                                     Header(name = "Empty", value = ""),
+                                                     Header(name = token,
+                                                            value = "caf\u{e9}: \u{7f}")])))
               })
 
 // design §10: each error in its words, the four constructors in their order.
@@ -3881,9 +3910,8 @@ let oneRequest =
                                     fn(socket) = readRequest(socket, <<>>, defaultLimits, 1000)),
                              Right(Right(#(hello, <<>>)))))
 
-// design §8: written with the code, which reads a head on from the line
-// under way: a head split at each of its bytes between the bytes carried
-// and the socket is read as the head sent whole.
+// design §8: a head split at each of its bytes between the bytes carried and
+// the socket is read as the head sent whole.
 let everySplit =
     Test.Case(name = "a head split anywhere between the carried bytes and the socket is read whole",
               run = fn() = {
@@ -3940,12 +3968,11 @@ fn paced(texts : List(String), read : ((Int) -> Either(Io.Error, Bytes)) -> a) :
     answered
 }
 
-// design §8: a regression test, written after the code, as its EUnit
-// original was: a head that comes in pieces, one to each read, cut inside
-// the request line, inside a header's name, between a line's carriage
-// return and its line feed, and before the empty line, is read whole, and
-// the bytes after it are answered. `everySplit` covers a head split at each
-// of its bytes between the bytes carried and the socket.
+// design §8: a head that comes in pieces, one to each read, cut inside the
+// request line, inside a header's name, between a line's carriage return and
+// its line feed, and before the empty line, is read whole, and the bytes
+// after it are answered. `everySplit` covers a head split at each of its
+// bytes between the bytes carried and the socket.
 let headInPieces =
     Test.Case(name = "a head that comes in pieces, one to each read, is read whole", run = fn() = {
         let texts =
@@ -3954,14 +3981,7 @@ let headInPieces =
              "st: example.com\r",
              "\nAccept: */*\r\n",
              "\r\nnext"];
-        let first = fn(bytes) = requestHeading(bytes, defaultLimits, 1);
-        Test.equal(paced(texts,
-                         fn(read) =
-                             readHead(HeadReading(=read,
-                                                  deadline = Clock.monotonic() + 1000,
-                                                  limits = defaultLimits,
-                                                  =first),
-                                      <<>>)),
+        Test.equal(requestInPieces(texts, defaultLimits),
                    Right(#(Request(method = "GET",
                                    target = "/pieces",
                                    version = http11,
@@ -3998,21 +4018,33 @@ let fromCarried =
                                                     0)),
                              Right(Right(#(hello, String.toUtf8("GET"))))))
 
-// design §8: a head's read given fewer than 1 millisecond reads nothing
-// from the socket: a head the carried bytes hold a part of is the socket's
-// Timeout, though the client has sent the rest, which a read given time
-// then takes. `fromCarried` covers a head the carried bytes hold whole.
+// design §8: a head's read given fewer than 1 millisecond reads nothing from
+// the socket: a head the carried bytes hold a part of is the socket's
+// Timeout, though the client has sent the rest, which a read given time then
+// takes, and one they hold enough of to refuse is refused. `fromCarried`
+// covers a head the carried bytes hold whole.
 let noTime =
     Test.Case(name = "a reader given no milliseconds reads nothing from the socket", run = fn() = {
         let carried = String.toUtf8("GET");
-        Test.equal(served([String.drop(helloText, 3)],
-                          StaysOpen,
-                          fn(socket) =
-                              List.map([0, -1, 1000],
-                                       fn(ms) = readRequest(socket, carried, defaultLimits, ms))),
-                   Right([Left(Socket(Io.Timeout)),
-                          Left(Socket(Io.Timeout)),
-                          Right(#(hello, <<>>))]))
+        let refused =
+            fn(text, limits) =
+                served([],
+                       StaysOpen,
+                       fn(socket) = readRequest(socket, String.toUtf8(text), limits, 0));
+        Test.equal(#(served([String.drop(helloText, 3)],
+                            StaysOpen,
+                            fn(socket) =
+                                List.map([0, -1, 1000],
+                                         fn(ms) = readRequest(socket, carried, defaultLimits, ms))),
+                     [refused("junk\r\n", defaultLimits),
+                      refused("GET", Limits(..defaultLimits, line = 3)),
+                      refused("GET / HTTP/1.1\r\nX", Limits(..defaultLimits, headerCount = 0))]),
+                   #(Right([Left(Socket(Io.Timeout)),
+                            Left(Socket(Io.Timeout)),
+                            Right(#(hello, <<>>))]),
+                     [Right(Left(Protocol(Malformed))),
+                      Right(Left(Protocol(LineTooLong))),
+                      Right(Left(Protocol(HeadersTooLarge)))]))
     })
 
 // design §8
@@ -4033,11 +4065,9 @@ let closedHead =
                                     fn(socket) = readRequest(socket, <<>>, defaultLimits, 1000)),
                              Right(Left(Socket(Io.Closed)))))
 
-// design §5, §8: a head refused on a socket is the parse's error, a
-// request's head given to a response's reader, and a status line whose
-// version or status is of another form, among them. The status lines are a
-// regression test, written after the code: their version was read as the
-// host read it, and `099` as 99.
+// design §5, §8: a head refused on a socket is the parse's error, a request's
+// head given to a response's reader, and a status line whose version or
+// status is of another form, among them.
 let refusedHead = Test.Case(name = "a head refused on a socket is the parse's error", run = fn() = {
     let texts =
         ["GET / HTTP/1.1\r\nX: a\r\n b\r\n\r\n",
@@ -4084,21 +4114,29 @@ fn trickled(text : String,
     Right(answer)
 }
 
-// design §8
+// design §8: the milliseconds bound the whole head, so the answer comes once
+// they have passed and long before they could pass again for each byte.
 let endlessHead =
     Test.Case(name = "a head that never ends meets the milliseconds, though bytes keep coming",
               run = fn() = {
-                  let large = Limits(line = 100000000, headers = 100000000);
-                  Test.equal(trickled("GET / HTTP/1.1\r\nX: ",
-                                      fn(socket) = readRequest(socket, <<>>, large, 200)),
-                             Right(Left(Socket(Io.Timeout))))
+                  let large = Limits(..defaultLimits, line = 100000000, headers = 100000000);
+                  let timedOut = trickled("GET / HTTP/1.1\r\nX: ", fn(socket) = {
+                      let began = Clock.monotonic();
+                      let answer = readRequest(socket, <<>>, large, 200);
+                      #(answer, Clock.monotonic() - began)
+                  });
+                  match timedOut {
+                      Right(#(answer, elapsed)) ->
+                          Test.equal(#(answer, elapsed >= 200, elapsed < 1500),
+                                     #(Left(Socket(Io.Timeout)), true, true))
+                    | Left(error) ->
+                          Test.Failed(Io.errorText(error))
+                  }
               })
 
-// design §5, §8: written with the code, which reads the line under way
-// again only where the new bytes hold a line feed or pass a limit: each
-// limit is found at the bytes that pass it with no line feed after them,
-// a folded header's from its first line, and a line under way that passes
-// none is read on.
+// design §5, §8: each limit is found at the bytes that leave no room for a
+// line feed, though none comes after them, a folded header's from its first
+// line on, and a line under way that leaves room is read on.
 let limitsWithoutFeed =
     Test.Case(name = "a limit passed inside a line is found though no line feed comes",
               run = fn() = {
@@ -4112,21 +4150,28 @@ let limitsWithoutFeed =
                                                              limits,
                                                              ms),
                                                 fn(#(response, _)) = response.status));
+                  let limits = fn(line, headers) = Limits(..defaultLimits, =line, =headers);
+                  // a header of 15 bytes
                   let folded = "HTTP/1.1 200 OK\r\nX: aaaaaaaaaa\r\n";
-                  Test.equal([read("HTTP/1.1 2",
-                                   String.repeat("0", 200),
-                                   Limits(line = 100, headers = 1000),
-                                   1000),
-                              read("HTTP/1.1 200 OK\r\nX: a\r\n",
-                                   "YYYYYY",
-                                   Limits(line = 100, headers = 10),
-                                   1000),
-                              read(folded, " bbbbb", Limits(line = 20, headers = 1000), 1000),
-                              read(folded, "Ybbbb", Limits(line = 20, headers = 1000), 100)],
-                             [Right(Left(Protocol(LineTooLong))),
-                              Right(Left(Protocol(HeadersTooLarge))),
-                              Right(Left(Protocol(HeadersTooLarge))),
-                              Right(Left(Socket(Io.Timeout)))])
+                  let tooLarge = Right(Left(Protocol(HeadersTooLarge)));
+                  let refused =
+                      [read("HTTP/1.1 2", String.repeat("0", 200), limits(100, 1000), 1000),
+                       read("HTTP/1.1 2", "00 OK", limits(15, 1000), 1000),
+                       read("HTTP/1.1 200 OK\r\nX: a\r\n", "YYYY", limits(100, 10), 1000),
+                       read(folded, " bbbb", limits(20, 1000), 1000),
+                       read(folded, " bbbb", limits(100, 20), 1000)];
+                  let readOn =
+                      [read("HTTP/1.1 2", "00 OK", limits(16, 1000), 100),
+                       read("HTTP/1.1 200 OK\r\nX: a\r\n", "YYY", limits(100, 10), 100),
+                       read(folded, " bbb", limits(20, 1000), 100),
+                       read(folded, "Ybbbb", limits(20, 1000), 100)];
+                  Test.equal(#(refused, readOn),
+                             #([Right(Left(Protocol(LineTooLong))),
+                                Right(Left(Protocol(LineTooLong))),
+                                Right(Left(Protocol(HeadersTooLarge))),
+                                Right(Left(Protocol(HeadersTooLarge))),
+                                Right(Left(Protocol(HeadersTooLarge)))],
+                               List.repeat(Right(Left(Socket(Io.Timeout))), List.size(readOn))))
               })
 
 // The body of RFC 9110's example response (section 3.9), of 51 bytes.
@@ -4523,12 +4568,12 @@ let bodyTooLarge =
 
 // design §8: a head's read leaves the body to a body's read, so a head
 // whose framing names a body past any limit, with bytes after it past the
-// head's limits, is read; written after the code.
+// head's limits, is read.
 let headReadsNoBody =
     Test.Case(name = "a head's read judges no body, whatever its framing names", run = fn() = {
         let head = "POST / HTTP/1.1\r\nContent-Length: 99999999999999999999\r\n\r\n";
         let carried = String.toUtf8(head <> String.repeat("a", 5000));
-        let limits = Limits(line = 100, headers = 200);
+        let limits = Limits(..defaultLimits, line = 100, headers = 200);
         Test.equal(served([],
                           StaysOpen,
                           fn(socket) =

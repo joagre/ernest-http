@@ -2,7 +2,7 @@
 
 *The Importance of Being Ernest, a Trivial Comedy for Serious People*
 
-Http is a library for [Ernest](https://ernest-lang.org) of HTTP/1.1's messages as RFC 9112 writes them, for a server or a client over `Tcp`. It reads a request's or a response's head, from bytes or from a socket, and the body after it, and it writes a head and a body. Beside them it reads a request's target and its cookies, and has RFC 9110's dates and status phrases. It is the package `http`, whose one module is `Http`. An Erlang module of its own, `http_head`, reads the heads. The package's archive carries it compiled, and its source is `erl/http/src/http_head.erl` in this repository.
+Http is a library for [Ernest](https://ernest-lang.org) of HTTP/1.1's messages as RFC 9112 writes them, for a server or a client over `Tcp`. It reads a request's or a response's head, from bytes or from a socket, and the body after it, and it writes a head and a body. Beside them it reads a request's target and its cookies, and has RFC 9110's dates and status phrases. It is the package `http`, whose one module, `Http`, is written in Ernest alone.
 
 The module's page stands at [ernest-lang.org/packages/ernest-http/http.html](https://ernest-lang.org/packages/ernest-http/http.html). The page names its release, and `make doc` writes this checkout's under `build/doc/`.
 
@@ -56,8 +56,7 @@ Where only root may write, as under `/usr/local`, run `make` as yourself first, 
 
 ```
 make            # builds: lib/ filled, each package and then the program compiled
-make lib        # lib/ filled by ern unpack, and each Erlang application ERL_DEPS names built by its
-                # own make
+make lib        # lib/ filled by ern unpack
 make test       # in a checkout: the check of the layout, every module's tests, the examples
                 # where they exist, a build of a program that depends on this one, and the check
                 # of the documents
@@ -77,15 +76,15 @@ Each target that builds the program stops under an `ern` older than the release 
 
 In a checkout between releases, `VERSION` names the release the checkout works toward, with `-dev` after it, `0.3.0-dev`. `make install` there installs the build as that version. `make release` refuses there, since a `package.conf` can name only a release.
 
-`make release` carries the packages under `lib/` and what is built under `erl/` as they stand. It does not check that each package there is one `package.conf` names, or that git tracks each source under `erl/`. An archive to publish is therefore made in a fresh clone.
+`make release` carries each package that stands under `lib/`, and does not check that `package.conf` names it. An archive to publish is therefore made in a fresh clone.
 
-Http loads nothing beyond Ernest's own libraries and its own Erlang, `erl/http/`, so its `package.conf` names no package. `make lib` runs `ern unpack`, which finds nothing to unpack, and then builds `erl/http/`, the one application the Makefile's `ERL_DEPS` names, by its own `make`, which compiles `http_head` with `erlc`. It then lays `http_head` out in `ebin/` at the checkout's top, where the archive holds it. In a checkout, the tests and the examples run `ern` with `--libs-dir erl`, which puts `erl/http/ebin/` on the load path.
+Http loads nothing beyond Ernest's own libraries, so its `package.conf` names no package, and `make lib` finds nothing to unpack.
 
-A dependent can use a checkout in place of the archive, once `make lib` has run there. It links the checkout as `lib/http`. Its manifest's entry names `http` at the checkout's `VERSION`, without the `-dev` that one between releases ends in, and needs no `url` and no `sha256`. Only `ern unpack` reads them, and it passes over a package that stands at its entry's version (the guide's §9.6). The dependent's build writes Http's modules into the checkout's `build/`. Before `make lib`, a call of `Http` that reads a head, as `parseRequest` does, faults with `no module http_head on the load path`. After the checkout's `make clean`, the dependent's run finds no `Http`, and once built again it faults as before `make lib`.
+A dependent can use a checkout in place of the archive. It links the checkout as `lib/http`. Its manifest's entry names `http` at the checkout's `VERSION`, without the `-dev` that one between releases ends in, and needs no `url` and no `sha256`. Only `ern unpack` reads them, and it passes over a package that stands at its entry's version (the guide's §9.6). The dependent's build writes Http's modules into the checkout's `build/`. After the checkout's `make clean`, the dependent's run finds no `Http` until the dependent is built again.
 
-`make examples` runs each program of `examples/` with one argument, the path it writes. That path is `build/examples/<program>` followed by the Makefile's `EXAMPLE_SUFFIX`. By hand, once `make examples` has built it, a program runs from the checkout's top as `ern run --load-path build --libs-dir erl examples/build/<program>.erc` and its arguments. Once `make install` has entered the package into the installation, it runs from `examples/` as its opening comment says.
+`make examples` runs each program of `examples/` with one argument, the path it writes. That path is `build/examples/<program>` followed by the Makefile's `EXAMPLE_SUFFIX`. By hand, once `make examples` has built it, a program runs from the checkout's top as `ern run --load-path build examples/build/<program>.erc` and its arguments. Once `make install` has entered the package into the installation, it runs from `examples/` as its opening comment says.
 
-`make doc` writes the module pages, CommonMark, under `build/doc/`, and the manual pages, roff, under `build/man/`, where `man -M build/man Ernest.Http` shows the module's page. A library's archive carries the module pages under `docs/modules/` and the manual pages under `docs/man/man3/`, which `man -M docs/man` reads in the unpacked archive. `make clean` also removes the `ebin/` that `make lib` laid out at the top, and each package `ern unpack` wrote beside its archive. It leaves a package linked under `lib/` by hand, and what `erl/http/`'s `make` built, which `make -C erl/http clean` removes.
+`make doc` writes the module pages, CommonMark, under `build/doc/`, and the manual pages, roff, under `build/man/`, where `man -M build/man Ernest.Http` shows the module's page. A library's archive carries the module pages under `docs/modules/` and the manual pages under `docs/man/man3/`, which `man -M docs/man` reads in the unpacked archive. `make clean` also removes each package `ern unpack` wrote beside its archive, and leaves a package linked under `lib/` by hand.
 
 ## The documents
 

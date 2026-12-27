@@ -10,15 +10,12 @@ The lines stand under headings by what meets them, and a new line goes in its fa
 
 ## A head read from a socket
 
-- **No case holds that a head's reader parses each line at most three times.** `readHead` reads a line again only where the new bytes hold a line feed or reach the size at which a limit passes, so a client that sends a byte at a time does not cost a parse for each byte. A reader that parsed the line again at every read would pass every case, since no case can count the parses.
+- **No case holds that a head's reader searches each byte for a line feed once.** `lineWithin` searches only the bytes that arrived, so a client that sends a byte at a time costs no search of the whole line for each. A reader that searched the line again at every read would pass every case, since no case can count the searches.
+- **A header's value kept longer than its head keeps the bytes it was read with.** A value of more than 64 bytes is a part of the bytes the reader took from the socket, which stay in memory as long as the value does. A program that keeps such a value of each request, in a store of sessions or a log it gathers, so holds more than the values' sizes say. Ernest's library has no function that promises a copy.
 
 ## Writing
 
 - **No writer writes a response whose body runs to the connection's close.** Under headers that carry neither `Content-Length` nor `Transfer-Encoding`, `renderResponse` adds a `Content-Length`. A server streaming a body of unknown length to an HTTP/1.0 request, which RFC 9112, section 6.1 bars from the chunked coding, so has no way to frame it, though `readResponseBody` reads such a body.
-
-## What `make release` carries
-
-- **A checkout at a short path, such as `/http` in a container, may be refused for a path it does not carry.** `release` refuses a file of the stage's `ebin/` or `priv/` that holds the path's bytes anywhere, and a short path can stand in a file's code or data: `/http` stands in `http_head.beam`, which names its source, `erl/http/src/http_head.erl`, from `src/` on. A clone at a longer path does not meet it.
 
 ## A checkout's path
 

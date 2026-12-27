@@ -7,10 +7,14 @@ Each release's note, newest first, from the first release on. Between releases, 
 **Moving from 0.4.0.** What a program that uses it, or a machine that holds it, changes:
 
 - A program that uses Http needs `ern 0.17.0`, the release Http's `package.conf` names, and changes as the 0.17.0 section of `share/doc/ernest/CHANGES.md` in Ernest's installation says: README, *Installing*.
+- A program that writes `Http.Limits(...)` gives `headerCount` too, the most headers a head may hold: §3.
 - A directory that root unpacked by hand, with `tar`, from the archive of 0.4.0 or an earlier release can belong to another user, who can change what stands there. `ls -l` in it shows the owner. Remove such a directory, and what root installed from it, and install from this release's archive. `ern unpack` and `ern install` of an archive write files of their own, and what they wrote stands: README, *Installing*.
 
 The other changes, each where it is read:
 
+- A head of more than 100 headers is `HeadersTooLarge` under `defaultLimits`, where only their bytes were limited. A header takes memory beside its bytes, so a far end that opened some hundred connections, and sent each 21,800 headers of 3 bytes, could end a program for want of memory. A server or a client on 0.4.0 or an earlier release is open to it: §5.
+- A response's header folded over many lines is read in time that grows with its bytes, where each fold read the header again from its start: §5.
+- The module is Ernest alone. The archive holds no Erlang and no `ebin/`, and a checkout linked under a dependent's `lib/` needs no `make lib`: README, *Building*; §2.
 - Every file of the archive is root's, by number, and writable by its owner alone, where it named the user who made the archive: README, *Installing*.
 - `target` answers `None` for an authority with more than a port after an IPv6 address, `[::1]8080` in a `CONNECT` request or `http://[::1]8080/`, where the host was read as `::1]8080`: §6.
 

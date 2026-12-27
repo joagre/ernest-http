@@ -331,3 +331,19 @@ In Http's own files, `.gitignore`, the README, `docs/README.md` and the first pa
 Two known issues of `tools/docs.ern` go. The floor is past the `Markdown` that read a table as a paragraph's text, and the checker now reads doc blocks by `Code.docBlocks`. Two come, each tried or read here. In a checkout whose path holds a `'`, `make test` and `make format` stop with a syntax error of the shell. `make format` under an old `ern` replaces the README's paragraph on it. The template's words on a `PREFIX`, on C under `erl/` and on a `priv/` found by name are not Http's, which takes no `PREFIX` and has neither.
 
 The archives of Http up to 0.4.0 name the user who made them as the owner of every file, so a tree that root unpacked by hand with `tar` could be another user's to change. `make release` now gives every file to root, and the note of 0.5.0 says what to do.
+
+## The full review of `50a877b`
+
+*2026-12-27.* The first full review of Http read `50a877b` on Ernest 0.17.1, at the user's word: K on the documents' model, and C, D and S on the coding model at the stronger effort. C and S each read their whole area, so a later release reads from this commit. They handed in 88 findings, K 16, C 27, D 27 and S 18, many of them one thing found twice. The entries that follow say what each group of them became.
+
+## A head read in Ernest alone, and its headers counted
+
+*2026-12-27.* S1: `Limits` counted a head's bytes and not its headers, so 65,536 bytes let in 21,800 of them, and 200 such heads took a program to 1.6 GB, where the same bytes in eight headers took 0.1 GB. `Limits` gains `headerCount`, 100 in `defaultLimits`, which is Apache's default too. The other way was to charge each header 32 bytes more against `headers`, as HTTP/2 counts them. No program would then change, but a limit of 65,536 bytes would mean something else, and a large limit would still let in a great many. Principle 1 decided: a limit means what it says. The user decided it.
+
+C24: the host's `erlang:decode_packet/3` read each line, and `Http` read most of it again to refuse what the host reads otherwise. The head is now read in Ernest alone, by one reader for bytes and sockets, and `erl/` goes. Principle 2 decided: one reading, by one set of rules, which §5 now states where it said "a line the host cannot read". The user decided it, with fresh readings by C and S of the new code before the release. It reverses the reason of *On Ernest 0.15.0* for not reading lines in Ernest. A browser's head takes 11 microseconds where it took 9, inside the three times at which the report has a host's function preferred (Appendix E.0, rule 1).
+
+D1 and C10: the host held a header line until the byte after it came, so a response's header was read again from its start at each fold, 2,700 folds in 560 milliseconds. They take 6 now, since a fold is joined to its header as it comes.
+
+Over 800,000 mutated heads, whole and in pieces, the two readers differ in one way. A malformed header line in a response is refused once it has come, where the old reader waited for the byte after it. A model written from §5 alone agrees with the new reader in each.
+
+Reading the build back found that a value of more than 64 bytes keeps the bytes it was read with, in the old reader as in the new: 2,000 cookies' values, each read with 500,000 bytes, held 1 GB. Ernest's library has no function that promises a copy, so it is a line of `known_issues.md`.

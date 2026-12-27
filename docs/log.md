@@ -307,3 +307,9 @@ v0.16.6 words two sentences of the README to hold in every copy. *The documents*
 *2026-12-27.* The repository takes `ernest-template`'s v0.16.8, which answers the template's issue #68, from Ernest's full review. `CLAUDE.md`, but for its title and the sentence under it, `docs/full_review.md` and `docs/release.md` come whole. Http adds no reader and no step to them. The tag changes rules of the review pages alone, and nothing that runs. No principle decided it: the template's files come whole.
 
 S, the security reader, now runs at a release too, from the first one recommended to others, where the program takes input from another party. Http does: a server or a client reads what its peer sends. Each release so far was made before that first one, so its review ran K, the cold reader, alone. No S and no C has read Http in this repository. The first release recommended to others therefore runs both, each over its whole area.
+
+## The template's v0.16.9
+
+*2026-12-27.* The repository takes `ernest-template`'s v0.16.9, which answers the template's issue #69, from ernest-libsodium and ernest-httpd. `docs/release.md` comes whole, and nothing else changes. At a release C and S now each read what changed since the commit that the last reader of its kind read, which the release's log entry names. No principle decided it: the template's file comes whole.
+
+The tag asks a copy to find in its log the commit that its last C read and the one its last S read. Http has neither, since each release's review ran K alone (*The template's v0.16.8*). So the first C and the first S each read their whole area, as that entry says.

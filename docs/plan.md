@@ -6,7 +6,14 @@ Read *Where we are* first, then the milestones to come, in order; the table of m
 
 ## Where we are
 
-Begun from `ernest-template` at `v0.12.5` and brought to `v0.16.9`, with the library `Http` as Ernest 0.12.0 shipped it, which Ernest 0.13.0 drops; this repository holds it as the package `http`, its design, its shim under `erl/http/` and its tests its own. Its last release is 0.4.0, 2026-12-23, on Ernest 0.16.0, the floor `package.conf` names, whose archive and checksum stand on the repository's releases page for ernest-httpd's manifest to name. No milestone is open.
+Begun from `ernest-template` at `v0.12.5` and brought to `v0.17.0`, with the library `Http` as Ernest 0.12.0 shipped it, which Ernest 0.13.0 drops; this repository holds it as the package `http`, its design, its shim under `erl/http/` and its tests its own. Its last release is 0.4.0, 2026-12-23, on Ernest 0.16.0, whose archive and checksum stand on the repository's releases page for ernest-httpd's manifest to name. The floor `package.conf` names is now Ernest 0.17.0. Milestone 5 is open.
+
+## Milestone 5: Http 0.5.0 on Ernest 0.17.0
+
+1. **Ernest 0.17.0 and the template's v0.17.0.** Done: the log's *On Ernest 0.17.0* and *The template's v0.17.0*.
+2. **The full review**, [`full_review.md`](full_review.md)'s, by K, C, D and S. It is the first of Http, so C and S each read their whole area. It begins on the user's word.
+3. **The findings**, sorted and worked as that file says. `Uri`'s refusal of more than a port after an IPv6 address gets a case of `target` for each form that holds an authority, and a case of `fetch`'s URL where its own run can hold one.
+4. **The release 0.5.0**, as [`release.md`](release.md) says, to the tag and the archive. The push waits for the check by Ernest's session and then for the user's word. ernest-httpd names this release next.
 
 ## Milestones
 

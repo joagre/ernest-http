@@ -245,7 +245,7 @@ fn connect(target : Target, caFile : Option(Path)) : Either(String, Address(Tcp.
                            fn(error) = dialErrorText(error, target))
       | #(Tls, Some(file)) ->
             Either.mapLeft(Tcp.connectTls(target.host, target.port, Tcp.Verified(file), 10000),
-                           fn(error) = connectErrorText(error, target, file))
+                           fn(error) = connectErrorText(error, target))
       | #(Tls, None) ->
             Left("an https:// URL needs a file of certificates: \{target.authority}")
     }
@@ -390,15 +390,13 @@ fn counted(count : Int, noun : String) : String = {
 
 // Why the connection over TLS was not made. `connectTls` reads the file of
 // certificates before it dials. Where the file cannot be read or holds no
-// certificate, it answers `Other` with the file's name and what is wrong,
+// certificate, it answers `BadFile` with the file's name and what is wrong,
 // `ca.pem: no such file or directory`. Otherwise the error is what the dial
 // or the handshake met (report Appendix E.18).
-fn connectErrorText(error : Io.Error, target : Target, caFile : Path) : String =
+fn connectErrorText(error : Io.Error, target : Target) : String =
     match error {
-        Io.Other(text) when String.startsWith(text, "\{caFile}: ") ->
-            "cannot read the certificates in \{text}"
-      | _ ->
-            dialErrorText(error, target)
+        Io.BadFile(text) -> "cannot read the certificates in \{text}"
+      | _ -> dialErrorText(error, target)
     }
 
 // What the dial, or the handshake over TLS, met.

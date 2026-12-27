@@ -30,17 +30,17 @@ Begin with the module's page, which `man Ernest.Http` shows once the package is 
 
 ## Installing
 
-Each release's archive, `http-<version>.tar.gz`, stands with its checksum on the repository's [releases page](https://github.com/joagre/ernest-http/releases). `sha256sum -c http-<version>.tar.gz.sha256` checks it. `ern install http-<version>.tar.gz` enters the package into the installation of Ernest, so that a program built where there is no `package.conf` finds `Http`, as the programs of `examples/` do. `ern uninstall http` takes it out. A program with a `package.conf` names the package among its `packages` instead, by its name, version, URL and digest, the first word of the archive's `.sha256`. `ern unpack` downloads nothing: once the archive stands at `lib/http-<version>.tar.gz`, it unpacks it there (report §11.9). The manifest reads:
+Each release's archive, `http-<version>.tar.gz`, stands with its checksum on the repository's [releases page](https://github.com/joagre/ernest-http/releases). `sha256sum -c http-<version>.tar.gz.sha256` checks it. `ern install http-<version>.tar.gz` enters the package into the installation of Ernest, so that a program built where there is no `package.conf` finds `Http`, as the programs of `examples/` do. `ern uninstall http` takes it out. A program with a `package.conf` does not find it there. It names the package among its `packages` instead, by its name, version, URL and digest, the first word of the archive's `.sha256`. `ern unpack` downloads nothing: once the archive stands at `lib/http-<version>.tar.gz`, it unpacks it there (report §11.9). The manifest reads:
 
 ```json
 {
-  "ernest": "0.16.0",
+  "ernest": "0.17.0",
   "packages": [
     {
       "name": "http",
       "version": "<version>",
       "url": "https://github.com/joagre/ernest-http/releases/download/v<version>/http-<version>.tar.gz",
-      "sha256": "<64 hexadecimal digits>"
+      "sha256": "<the 64 hexadecimal digits of http-<version>.tar.gz.sha256>"
     }
   ]
 }
@@ -56,7 +56,8 @@ Where only root may write, as under `/usr/local`, run `make` as yourself first, 
 
 ```
 make            # builds: lib/ filled, each package and then the program compiled
-make lib        # lib/ filled by ern unpack, and each Erlang application under erl/ built by its own make
+make lib        # lib/ filled by ern unpack, and each Erlang application ERL_DEPS names built by its
+                # own make
 make test       # in a checkout: the check of the layout, every module's tests, the examples
                 # where they exist, a build of a program that depends on this one, and the check
                 # of the documents
@@ -65,22 +66,22 @@ make doc        # the module pages under build/doc/, and the manual pages under 
 make format     # lays every module out, as make test checks
 make release    # in a checkout: make test, then the archive, build/http-<version>.tar.gz, and its
                 # checksum beside it; needs an ern from a release, not a development build, and every
-                # file it carries committed
+                # change committed
 make install    # builds, then enters the library, its manual pages and its license notices
                 # into the installation of the ern that runs, by ern install
 make uninstall  # takes the library and its pages out of that installation, by ern uninstall
 make clean      # removes what the build wrote, and leaves the archives under lib/
 ```
 
-Each target that builds the program stops under an `ern` older than the release `package.conf` names, with a line that names both releases. An `ern` before 0.11.0 stops with `ern: no job unpack`.
+Each target that builds the program stops under an `ern` older than the release `package.conf` names, with a line that names both releases.
 
-`make format` does not stop under an `ern` before 0.16.0. It lays out each module it can parse in that `ern`'s layout, and `make test` then fails its check of the layout. `make format` under the release `package.conf` names lays the modules out again in that release's layout, and `make test` then passes. An `ern` before 0.16.0 leaves a module it cannot parse, such as one that writes a `use`, as it stands, writes the error, and `make format` fails.
+In a checkout between releases, `VERSION` names the release the checkout works toward, with `-dev` after it, `0.3.0-dev`. `make install` there installs the build as that version. `make release` refuses there, since a `package.conf` can name only a release.
 
-In a checkout between releases, `VERSION` still names the last release. `make release` there writes an archive under that release's name with other code, and `make install` enters the build under that release's number.
+`make release` carries the packages under `lib/` and what is built under `erl/` as they stand. It does not check that each package there is one `package.conf` names, or that git tracks each source under `erl/`. An archive to publish is therefore made in a fresh clone.
 
-Http loads nothing beyond Ernest's own libraries and its own Erlang, `erl/http/`, so its `package.conf` names no package. `make lib` runs `ern unpack`, which finds nothing to unpack, and then builds `erl/http/` by its own `make`, which compiles `http_head` with `erlc`. It then lays `http_head` out in `ebin/` at the checkout's top, where the archive holds it. `--libs-dir erl` puts `erl/http/ebin/` on the load path of the tests and the examples.
+Http loads nothing beyond Ernest's own libraries and its own Erlang, `erl/http/`, so its `package.conf` names no package. `make lib` runs `ern unpack`, which finds nothing to unpack, and then builds `erl/http/`, the one application the Makefile's `ERL_DEPS` names, by its own `make`, which compiles `http_head` with `erlc`. It then lays `http_head` out in `ebin/` at the checkout's top, where the archive holds it. In a checkout, the tests and the examples run `ern` with `--libs-dir erl`, which puts `erl/http/ebin/` on the load path.
 
-A dependent can use a checkout in place of the archive, once `make lib` has run there. It links the checkout as `lib/http`. Its manifest's entry names `http` at the checkout's `VERSION`, and needs no `url` and no `sha256`. Only `ern unpack` reads them, and it passes over a package that stands at its entry's version (the guide's §9.6). The dependent's build writes Http's modules into the checkout's `build/`. Before `make lib`, a call of `Http` that reads a head, as `parseRequest` does, faults with `no module http_head on the load path`. After the checkout's `make clean`, the dependent's run finds no `Http`, and once built again it faults as before `make lib`.
+A dependent can use a checkout in place of the archive, once `make lib` has run there. It links the checkout as `lib/http`. Its manifest's entry names `http` at the checkout's `VERSION`, without the `-dev` that one between releases ends in, and needs no `url` and no `sha256`. Only `ern unpack` reads them, and it passes over a package that stands at its entry's version (the guide's §9.6). The dependent's build writes Http's modules into the checkout's `build/`. Before `make lib`, a call of `Http` that reads a head, as `parseRequest` does, faults with `no module http_head on the load path`. After the checkout's `make clean`, the dependent's run finds no `Http`, and once built again it faults as before `make lib`.
 
 `make examples` runs each program of `examples/` with one argument, the path it writes. That path is `build/examples/<program>` followed by the Makefile's `EXAMPLE_SUFFIX`. By hand, once `make examples` has built it, a program runs from the checkout's top as `ern run --load-path build --libs-dir erl examples/build/<program>.erc` and its arguments. Once `make install` has entered the package into the installation, it runs from `examples/` as its opening comment says.
 

@@ -313,3 +313,21 @@ S, the security reader, now runs at a release too, from the first one recommende
 *2026-12-27.* The repository takes `ernest-template`'s v0.16.9, which answers the template's issue #69, from ernest-libsodium and ernest-httpd. `docs/release.md` comes whole, and nothing else changes. At a release C and S now each read what changed since the commit that the last reader of its kind read, which the release's log entry names. No principle decided it: the template's file comes whole.
 
 The tag asks a copy to find in its log the commit that its last C read and the one its last S read. Http has neither, since each release's review ran K alone (*The template's v0.16.8*). So the first C and the first S each read their whole area, as that entry says.
+
+## On Ernest 0.17.0
+
+*2026-12-27.* Ernest 0.17.1 is published, a patch of 0.17.0 for how its archive is made. Http rises to Ernest 0.17.0, the least release it is written for, since the patch changes nothing that a package meets. A node of 0.16 and one of 0.17 do not connect, and a risen floor makes the next release a minor, 0.5.0. It is built with the one installation of 0.17.1 that every project shares, from the published archive, its checksum checked, in place of a prefix of this repository's own.
+
+One thing of Http's changed its meaning and still built. `examples/fetch.ern` found an unreadable file of certificates by an `Io.Other` whose text begins with the file's name, and 0.17.0 answers `Io.BadFile` there with the same text (report Appendix E.18). The example matches `BadFile` and looks into no text, and its line for a missing file and for one with no certificate reads as before.
+
+`Uri.parseAuthority` and `Uri.parse` now refuse more than a port after an IPv6 address (report Appendix G.12), so `target` answers `None` for `[::1]8080`. The design needs no word for it, since §6 has `target` answer `None` for a target of no form. `make format` changes no module of Http's. Built again from clean, `make test` passes, and both examples run.
+
+## The template's v0.17.0
+
+*2026-12-27.* The repository takes `ernest-template`'s v0.17.0, which raises its floor to Ernest 0.17.0 and holds the fixes of the template's full review. `docs/agents.md`, `docs/build.md`, `docs/release.md`, `docs/writing.md`, `tools/docs.ern` and the Makefile, but for its variables, come whole. `CLAUDE.md` and `docs/full_review.md` did not change. No principle decided it: the template's files come whole.
+
+In Http's own files, `.gitignore`, the README, `docs/README.md` and the first paragraph of `CHANGES.md` take the tag's lines. The README says besides that an entry for a linked checkout leaves out the `-dev` of its `VERSION`, since no entry holds one (report §11.9). `erl/http/Makefile` compiles only what is newer and has a clean already. `VERSION` takes `-dev` first in the commit after 0.5.0's tag, since an `ern` of 0.16 refuses it.
+
+Two known issues of `tools/docs.ern` go. The floor is past the `Markdown` that read a table as a paragraph's text, and the checker now reads doc blocks by `Code.docBlocks`. Two come, each tried or read here. In a checkout whose path holds a `'`, `make test` and `make format` stop with a syntax error of the shell. `make format` under an old `ern` replaces the README's paragraph on it. The template's words on a `PREFIX`, on C under `erl/` and on a `priv/` found by name are not Http's, which takes no `PREFIX` and has neither.
+
+The archives of Http up to 0.4.0 name the user who made them as the owner of every file, so a tree that root unpacked by hand with `tar` could be another user's to change. `make release` now gives every file to root, and the note of 0.5.0 says what to do.

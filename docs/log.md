@@ -413,3 +413,9 @@ C3 to C7: 17 changes to the code that no case caught are each caught now, among 
 C1 and H2: `web_server.ern` answers 400 to a request without the one `Host` that RFC 9112, section 3.2 asks for, since its readers copy it and `readRequest` leaves the check to them. It does not check whose host it is, and says so. H3: its response carries `Cache-Control: no-store`. H4: its comment says that one client can reset every count in a second or two. C19: its client finds a `;` by bytes.
 
 Over 400,000 random heads, bodies and header values, no answer of the readers, `elements`, `cookies` or `cookie` differs from before.
+
+## The release 0.5.0's readers
+
+*2026-12-28.* The release's review was the full one: K, C, D and S read `50a877b`, C and S their whole areas. C and S, fresh, then read the diff from there to `f0e7209`, which is the commit their next readings begin from. What the commit after it wrote, each line of it read back by the session, is read by K's round, over the diff from `50a877b` to the release's commit. The known issues were read against the code: each stands, and the ones the builds answered are gone.
+
+The release is a minor, since `Limits` gained a field and the writers refuse what they wrote. No exported name is new, so none takes a `since` (report Appendix E.0).

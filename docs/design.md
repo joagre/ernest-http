@@ -40,7 +40,7 @@ Http.headers : (List(Header), String) -> List(String) // every value under the n
 Http.elements : (List(Header), String) -> List(String) // every element of the values under the name, parted at commas, in order
 Http.renderResponse : (Response, Bytes) -> Bytes // the head and the body
 Http.renderRequest : (Request, Bytes) -> Bytes // the head and the body
-Http.reason : (Int) -> String // the phrase of IANA's registry of status codes, RFC 9110's among them; "" for a status it does not assign, or assigns for a time or has made obsolete
+Http.reason : (Int) -> String // the status's phrase, "" for one with none (§11)
 Http.date : (Int) -> String // IMF-fixdate, in UTC; a time before the year 0 faults with Fault("the time is before the year 0"), and one past the year 9999 with Fault("the time is past the year 9999") (report §7.4)
 Http.parseDate : (String) -> Option(Int) // IMF-fixdate, RFC 850's or asctime's form; None for another
 Http.target : (Request) -> Option(Uri.Reference) // the target read in its form, by the method; None for one of no form
@@ -76,13 +76,15 @@ A first line or a header line of any other form is `Malformed`, answered once th
 
 ## 6. The target and the file path
 
-`target(request)` reads the request's target as a URI reference (report Appendix G.12) in the form RFC 9112 has a server read it, by the method: a `CONNECT` request's target is an authority alone, read as a reference with that authority and an empty path; an `OPTIONS` request's `*` is the path `*`; a target beginning with `/` is origin form, with no scheme and no authority; any other is absolute form, which carries a scheme. An origin form's path may begin `//`, a reference for which `Uri.toString` faults (report Appendix G.12). It is `None` for a target of no form, one with a fragment among them.
+`target(request)` reads the request's target as a URI reference (report Appendix G.12) in the form RFC 9112 has a server read it, by the method: a `CONNECT` request's target is an authority alone, read as a reference with that authority and an empty path; an `OPTIONS` request's `*` is the path `*`; a target beginning with `/` is origin form, with no scheme and no authority; any other is absolute form, which carries a scheme. An origin form's path may begin `//`, a reference for which `Uri.toString` faults (report Appendix G.12). It is `None` for a target of no form. One with a fragment is of no form, and so is one whose authority is none that `Uri.parseAuthority` reads (report Appendix G.12), `[::1]8080` among them.
 
 Whether the scheme, the authority and the `Host` header fit the server is the server's. An absolute form's authority is read as written, with userinfo, with an empty host or absent, where RFC 9110 has a recipient reject an `http` URI with an empty host and treat one with userinfo as an error. A `CONNECT` request's authority is read as written too, with userinfo, with an empty host or with no port, where RFC 9112 writes it as a host and a port.
 
 `target` percent-encodes a path and a query before it reads them. They are the whole of an origin form, and what follows an absolute form's scheme and authority. It encodes each visible ASCII character RFC 3986 writes in neither but `#`, which begins a fragment: `"`, `<`, `>`, `[`, `\`, `]`, `^`, `` ` ``, `{`, `|` and `}`.
 
-A `%` before two hexadecimal digits begins an encoding and is kept; any other `%` is encoded as `%25`. An encoding `target` writes has upper-case digits. A scheme and an authority are read as written, an IP literal's brackets among them. So `/?a[]=1` is read as the path `/` and the query `a%5B%5D=1`, which `Uri.percentDecode` (report Appendix G.12) reads as `a[]=1`. The `Request` keeps its target as written. RFC 9112 §3.2 has a server answer such a target with a 400 or a redirect to the target encoded; `target` reads it encoded instead.
+A `%` before two hexadecimal digits begins an encoding and is kept; any other `%` is encoded as `%25`. An encoding `target` writes has upper-case digits. A scheme and an authority are read as written, an IP literal's brackets among them. So `/?a[]=1` is read as the path `/` and the query `a%5B%5D=1`, which `Uri.percentDecode` (report Appendix G.12) reads as `a[]=1`. The `Request` keeps its target as written.
+
+RFC 9112, section 3.2 has a server answer such a target with a 400 or a redirect to the target encoded. It warns against reading the target corrected, since a target may be written so to pass a filter that stands before the server. `target` reads it corrected all the same, since browsers send such targets, and a server behind a filter that reads targets otherwise compares `request.target` itself.
 
 `filePath(request, root)` places the request's path under `root`, whatever the target's scheme and authority. It reads `target(request)`, `None` for a target of no form. An empty path is `/` where the target has a scheme, but in an `OPTIONS` request, whose empty path stays empty (RFC 9110, section 4.2.3), and a path that does not begin with `/` is `None`, a `CONNECT` request's among them. The path is parted at `/` while still encoded, its empty segments dropped, and each segment is decoded (report Appendix G.12): one whose octets hold a separator of the path syntax (report Appendix E.14) or U+0000, or are not UTF-8, is `None`. No segment answers `root`, and otherwise it answers `Path.under(root, Path.join(segments))`, `None` for a segment `.` or `..` (report Appendix E.14).
 
@@ -90,7 +92,9 @@ A `%` before two hexadecimal digits begins an encoding and is kept; any other `%
 
 `elements(fields, name)` is the elements of every value under the name among `fields` as one list, in order, as RFC 9110 reads a list header: each value parted at its commas, an element read without the white space around it and otherwise as written, and an empty element dropped. A comma within a quoted string does not part. A quoted string begins at a `"` and ends at the next `"`, and a `\` within it takes the character after it, so `\"` does not end it. One that does not end runs to its value's end. Nothing else keeps a comma from parting: a comment's parentheses do not, nor the `<` and `>` around a URI.
 
-`cookies(fields)` is the pairs of every `Cookie` header among `fields`, RFC 6265's, in order: each value parted at `;`, each part parted at its first `=`, its name and its value each trimmed of the white space around them, a part with no `=` or with an empty name dropped, and a value otherwise kept as written, its quotes among them. `cookie(headers, name)` is the first value under the name, compared exactly.
+`cookies(fields)` is the pairs of every `Cookie` header among `fields`, RFC 6265's, in order. Each value is parted at each `;`, and each part at its first `=`, both read as bytes, so that no character beside one hides it. A name and a value are each trimmed of the white space around them. A part with no `=` or with an empty name is dropped. A value is otherwise kept as written, its quotes among them.
+
+`cookie(headers, name)` is the first value under the name, compared exactly.
 
 ## 8. A head read from a socket
 
@@ -104,7 +108,7 @@ A `Left` of a head's read or a body's (§9) answers none of the bytes the read t
 
 A response of status 1xx, 204 or 304 has no body, whatever its headers. One to a `HEAD` request has none either, nor has a 2xx to a `CONNECT` request. The reader cannot know which request a response answers, so a client that sent either reads no body.
 
-`ms` bounds the whole body. `limit` counts the body's bytes as they come, the chunked coding's framing among them, each line's ending and each chunk's. A body past it is `Protocol(BodyTooLarge)`, found as soon as the bytes read cannot fit it: at once for a `Content-Length` past it, or for a chunk that leaves no room for itself and the last chunk after it. A chunk's size is judged once its size line has come. A byte both past the limit and malformed is past the limit. Where the connection closes before a body of a size or a chunked body ends, the answer is `Socket(Closed)`. A body's read answers neither `Protocol(LineTooLong)` nor `Protocol(HeadersTooLarge)`.
+`ms` bounds the whole body. `limit` counts the body's bytes as they come, the chunked coding's framing among them, each line's ending and each chunk's. A body past it is `Protocol(BodyTooLarge)`, found as soon as the bytes read cannot fit it: at once for a `Content-Length` past it, or for a chunk that leaves no room for itself and the last chunk after it. A chunk's size is judged once its size line has come. A byte both past the limit and malformed is past the limit. Where the connection closes before a body of a size or a chunked body ends, the answer is `Socket(Closed)`. A `limit` below 0 lets no body in, one of no bytes among them; a response whose status has no body is read under any `limit`. A body's read answers neither `Protocol(LineTooLong)` nor `Protocol(HeadersTooLarge)`.
 
 These headers frame no body that can be read, and are `Protocol(Malformed)`:
 
@@ -128,21 +132,47 @@ A chunk's size line is the size in hexadecimal digits of either case, then white
 
 ## 11. Writing
 
-`renderResponse(response, body)` and `renderRequest(request, body)` write the head and the body: the first line, with the value's version, each header as `name: value`, `Content-Length` of the body's size where the headers carry none and no `Transfer-Encoding`, the status is no 1xx, 204 or 304, and, for a request, the body is not empty, an empty line, and the body.
+`renderResponse(response, body)` and `renderRequest(request, body)` write the head and the body: the first line, with the value's version, each header as `name: value`, an empty line, and the body. A value is written as given.
 
-A header whose name holds anything but a token's characters or whose value holds a carriage return, a line feed or U+0000, a method that is empty or is no token, a target that is empty or holds a byte outside U+0021 to U+007E, which `parseRequest` refuses, a version whose major or minor is not one digit, 0 to 9, which both readers refuse, a status that is not three digits, from 100 to 999, which a status line's reader refuses as `Malformed`, headers whose framing a body's reader refuses as `Protocol(Malformed)` (§9), and a body that is not empty with a status of 1xx, 204 or 304 or under headers that frame it as chunked fault the caller, a request this section refuses which the program alone could have kept (report §7.4), the cause naming the header or the word; otherwise a value is written as given.
+A `Content-Length` of the body's size is written after the headers where they carry neither it nor a `Transfer-Encoding`. None is written for a status of 1xx, 204 or 304, nor for a request whose body is empty.
+
+What a program alone could have kept from the writer faults the caller (report §7.4), the cause naming the header or the word:
+
+- a header's name that is empty or holds anything but a token's characters;
+- a header's value that holds a carriage return, a line feed or U+0000;
+- a method that is empty or is no token;
+- a target that is empty or holds a byte outside U+0021 to U+007E, which `parseRequest` refuses;
+- a version whose major or minor is not one digit, 0 to 9, which both readers refuse;
+- a status that is not three digits, from 100 to 999, which `parseResponse` refuses;
+- headers whose framing a body's reader refuses as `Protocol(Malformed)` (§9), but under a status of 1xx, 204 or 304, whose headers are not read for a framing;
+- a body that does not fit its head: one longer than the headers' `Content-Length`, or one that is not empty under headers that frame it as chunked or with a status of 1xx, 204 or 304.
+
+A body shorter than its `Content-Length` is written, since `writeBody` may write the rest.
+
+A `Content-Length` or a `Transfer-Encoding` among the headers of a 1xx or a 204 is written as given, though RFC 9110, section 8.6 and RFC 9112, section 6.1 forbid both there.
+
+The writer cannot know which request a response answers. A response to a `HEAD` request is given an empty body, and among its headers the `Content-Length` a `GET` would get. A 2xx to a `CONNECT` request is given an empty body, and `Content-Length: 0` is written in it, which RFC 9110, section 8.6 forbids.
 
 A response's status line carries the phrase `reason(status)` gives, the one IANA's registry of status codes gives the status, RFC 9110's among them, and `""` for a status the registry does not assign, assigns for a time, lists as unused or has made obsolete.
 
-`chunk(bytes)` writes one chunk of the chunked transfer coding, RFC 9112 §7.1: the size in hexadecimal, a carriage return and a line feed, the bytes, and a carriage return and a line feed. Empty bytes write the last chunk and an empty trailer section, `0` and two carriage returns and line feeds. The chunks follow a head whose headers frame its body as chunked.
+`chunk(bytes)` writes one chunk of the chunked transfer coding, RFC 9112 §7.1: the size in hexadecimal, a carriage return and a line feed, the bytes, and a carriage return and a line feed. Empty bytes write the last chunk and an empty trailer section, `0` and two carriage returns and line feeds, and so end the body: a program with a piece that may be empty leaves it out. The chunks follow a head whose headers frame its body as chunked.
 
-`writeRequest(socket, request, body, ms)`, `writeResponse(socket, response, body, ms)` and `writeChunk(socket, bytes, ms)` write to a socket of `Tcp` what `renderRequest`, `renderResponse` and `chunk` render, within `ms` milliseconds (report Appendix E.0, shape rule 11). A `Left` is `Socket(error)`, the socket's, `Socket(Timeout)` when the milliseconds pass, or, from `writeRequest` and `writeResponse`, `Protocol(Malformed)` for a header's value that holds a carriage return, a line feed or U+0000, text another party may have sent; the values are read first, and what else the rendering refuses faults the caller as it does there.
+`writeRequest(socket, request, body, ms)`, `writeResponse(socket, response, body, ms)` and `writeChunk(socket, bytes, ms)` write to a socket of `Tcp` what `renderRequest`, `renderResponse` and `chunk` render, within `ms` milliseconds (report Appendix E.0, shape rule 11). A `Left` is `Socket(error)`, the socket's, `Socket(Timeout)` when the milliseconds pass.
+
+`writeRequest` and `writeResponse` answer `Protocol(Malformed)`, and write nothing, for what another party may have sent: a header's value that holds a carriage return, a line feed or U+0000, and headers whose framing a body's reader refuses. These are looked at first, and what else the rendering refuses faults the caller as it does there.
 
 `writeBody(socket, bytes, ms)` writes `bytes` as they are, within `ms` milliseconds: a later piece of a body whose head `writeRequest` or `writeResponse` wrote, with its first piece, under a `Content-Length` that counts every piece. It counts nothing itself. A `Left` is `Socket(error)`.
 
 ## 12. Dates
 
-`date(time)` writes a time as RFC 9110's `IMF-fixdate`, `Sun, 06 Nov 1994 08:49:37 GMT`, over `Time` (report Appendix G.10); `parseDate(text)` reads that form and the two obsolete ones the RFC has a reader accept, RFC 850's `Sunday, 06-Nov-94 08:49:37 GMT` and asctime's `Sun Nov  6 08:49:37 1994`, each in its own case and spacing with the day of the week the date's, RFC 850's two-digit year read against the clock as the year with those digits that puts the date not more than fifty years after now; it answers `None` for any other text.
+`date(time)` writes a time as RFC 9110's `IMF-fixdate`, `Sun, 06 Nov 1994 08:49:37 GMT`, over `Time` (report Appendix G.10). A time whose year is not 0 to 9999, which the form's four digits do not write, faults the caller.
+
+`parseDate(text)` reads that form and the two obsolete ones the RFC has a reader accept, RFC 850's `Sunday, 06-Nov-94 08:49:37 GMT` and asctime's `Sun Nov  6 08:49:37 1994`. It is `None` for any other text:
+
+- Each form is read in its own case and spacing.
+- The day of the week is the date's.
+- A date or a time of day that the calendar has not is refused, second 60 among them, which the RFC's grammar lets a leap second be written with.
+- RFC 850's year of two digits is the latest year with those digits in which the text's date and time are not more than fifty years after now.
 
 ## Glossary
 

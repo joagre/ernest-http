@@ -13,8 +13,8 @@
 //! `parseResponse` read a head from bytes a program already holds, and
 //! `renderRequest`, `renderResponse` and `chunk` write one to bytes.
 //!
-//! A program opens its connection with `Tcp`, and meets `Io.Error` there
-//! alone: every function here over a socket answers a `SocketError`.
+//! A program opens its connection with `Tcp`, and meets a bare `Io.Error`
+//! there alone: every function here over a socket answers a `SocketError`.
 //!
 //! The library is the package `http`. A program names it in its own
 //! `package.conf`, or `ern install` enters it into the installation, which a
@@ -279,11 +279,13 @@ export type Parsed(a) =
   /// The head, and the bytes after its empty line.
   | Parsed(head : a, rest : Bytes)
 
-/// The error of every function over a socket: `Protocol` for what was read
-/// and refused, `Socket` for the socket's own error.
+/// The error of every function over a socket: `Protocol` for what is refused,
+/// `Socket` for the socket's own error.
 ///
-/// A write's `Left` is `Socket`, or `Protocol(Malformed)` for a header's value
-/// that holds a carriage return, a line feed or U+0000.
+/// `writeRequest` and `writeResponse` answer `Protocol(Malformed)` for a
+/// header's value that holds a carriage return, a line feed or U+0000, and
+/// for headers whose framing a body's reader refuses. Every other `Left` of a
+/// write is `Socket`.
 ///
 /// ### Examples
 ///
@@ -292,7 +294,8 @@ export type Parsed(a) =
 /// // => Http.Socket(Io.Timeout)
 /// ```
 export type SocketError =
-    /// The head or the body read is refused, or a header's value written.
+    /// What was read is refused, a head or a body, or what is to be written,
+    /// a header's value or the headers' framing.
     Protocol(Error)
   /// The socket answered an error: `Timeout` where the milliseconds passed,
   /// `Closed` where the connection closed before the read or the write was
@@ -726,10 +729,10 @@ fn tokenSize(bytes : Bytes, size : Int) : Int =
 /// millisecond, it reads nothing from the socket and answers what `carried`
 /// decides, the head or its refusal, and otherwise `Socket(Timeout)`.
 ///
-/// `Protocol(error)` is the head refused, as `parseRequest` refuses it: as
-/// soon as the bytes cannot fit the limits, though no line feed comes after
-/// them. It never answers `Protocol(BodyTooLarge)`, which a body's read alone
-/// finds.
+/// `Protocol(error)` is the head refused, `error` the one `parseRequest`
+/// answers for it. A head is refused as soon as its bytes cannot fit the
+/// limits, though no line feed comes after them. `readRequest` never answers
+/// `Protocol(BodyTooLarge)`, which a body's read alone finds.
 ///
 /// ### Examples
 ///
@@ -805,25 +808,21 @@ export fn readResponse(socket : Address(Tcp.SocketMsg),
 // milliseconds from now.
 fn timed(read : (Int) -> Either(Io.Error, Bytes), limits : Limits, ms : Int) : HeadReading = {
     let deadline = Clock.monotonic() + ms;
-    HeadReading(=limits, more = fn(bytes) = received(read, bytes, deadline))
+    HeadReading(=limits, more = fn(bytes) = readMore(read, bytes, deadline))
 }
 
 // The bytes with what `read` answers next after them, `read` given the
-// milliseconds until the deadline, as `Tcp.read` waits on a socket. A
-// deadline passed is a timeout, as a wait given no time is (report Appendix
-// E.0, shape rule 8), even where bytes have arrived: so a client that keeps
-// sending meets the deadline too.
-fn received(read : (Int) -> Either(Io.Error, Bytes),
+// milliseconds until the deadline, as `Tcp.read` waits on a socket. Once the
+// deadline has passed, `read` is given none and answers a timeout, even where
+// bytes have arrived (report Appendix E.18): so a client that keeps sending
+// meets the deadline too.
+fn readMore(read : (Int) -> Either(Io.Error, Bytes),
             bytes : Bytes,
-            deadline : Int) : Either(SocketError, Bytes) = {
-    let ms = deadline - Clock.monotonic();
-    if ms <= 0 then
-        Left(Socket(Io.Timeout))
-    else match read(ms) {
+            deadline : Int) : Either(SocketError, Bytes) =
+    match read(deadline - Clock.monotonic()) {
         Right(arrived) -> Right(bytes <> arrived)
       | Left(error) -> Left(Socket(error))
     }
-}
 
 /// The body of `request`, which `socket` sends after the bytes `carried`,
 /// read within `ms` milliseconds, and the bytes read after it. The body is at
@@ -877,9 +876,10 @@ fn received(read : (Int) -> Either(Io.Error, Bytes),
 /// ending after each chunk's bytes and the trailers among them. A body past
 /// it is `Protocol(BodyTooLarge)`, found as soon as the bytes read cannot fit
 /// it: at once where `Content-Length` exceeds it, or where a chunk leaves no
-/// room in it for itself and the last chunk after it. The body's read answers
-/// neither `Protocol(LineTooLong)` nor `Protocol(HeadersTooLarge)`, which a
-/// head's read alone finds.
+/// room in it for itself and the last chunk after it. A `limit` below 0 lets
+/// no body in, one of no bytes among them. The body's read answers neither
+/// `Protocol(LineTooLong)` nor `Protocol(HeadersTooLarge)`, which a head's
+/// read alone finds.
 ///
 /// ### Examples
 ///
@@ -909,9 +909,10 @@ export fn readRequestBody(socket : Address(Tcp.SocketMsg),
 
 /// The body of `response`, which `socket` sends after the bytes `carried`,
 /// read within `ms` milliseconds, and the bytes read after it; at most
-/// `limit` bytes, read as `readRequestBody` reads a request's. It answers
-/// neither `Protocol(LineTooLong)` nor `Protocol(HeadersTooLarge)`, which a
-/// head's read alone finds.
+/// `limit` bytes, read as `readRequestBody` reads a request's. A `limit`
+/// below 0 lets no body in, one of no bytes among them. The body's read
+/// answers neither `Protocol(LineTooLong)` nor `Protocol(HeadersTooLarge)`,
+/// which a head's read alone finds.
 ///
 /// A response of status 1xx, 204 or 304 has no body, whatever its headers:
 /// the answer is an empty body and `carried` as it was, and the socket is
@@ -950,18 +951,18 @@ fn readBody(read : (Int) -> Either(Io.Error, Bytes),
             framed : Either(String, Framing),
             limit : Int,
             ms : Int) : Either(SocketError, #(Bytes, Bytes)) = {
-    let reading = Reading(=read, =limit, deadline = Clock.monotonic() + ms);
+    let reading = BodyReading(=read, =limit, deadline = Clock.monotonic() + ms);
     match framed {
         Right(Chunked) ->
             // the last chunk and the empty line after it, `0\r\n\r\n`
-            if limit < 5 then Left(Protocol(BodyTooLarge)) else chunks(reading, carried, 2, <<>>)
-      | Right(Length(size)) ->
-            if size > limit then
+            if limit < 5 then
                 Left(Protocol(BodyTooLarge))
             else
-                firstBytes(reading, carried, size)
+                readChunks(reading, carried, 2, <<>>)
+      | Right(Length(size)) ->
+            if size > limit then Left(Protocol(BodyTooLarge)) else readBytes(reading, carried, size)
       | Right(ToClose) ->
-            toClose(reading, carried)
+            readToClose(reading, carried)
       | Left(_) ->
             Left(Protocol(Malformed))
     }
@@ -969,7 +970,7 @@ fn readBody(read : (Int) -> Either(Io.Error, Bytes),
 
 // What reads a body: its read, as a head's reading has it, the most bytes
 // the body may come to, and the deadline on the monotonic clock.
-type Reading = Reading(
+type BodyReading = BodyReading(
     // a function, so that a case can give the reader one piece to each read
     read : (Int) -> Either(Io.Error, Bytes),
     limit : Int,
@@ -985,8 +986,9 @@ type Framing = Chunked | Length(Int) | ToClose
 // beside it, or `chunked` named twice, frames none that can be read. Every
 // `Content-Length` names one decimal number, the same. Where neither field
 // frames the body, a request has none, and a response's runs to the close. A
-// framing that cannot be read is its cause in words, which a body's reader
-// answers as `Malformed` and a writer faults with (design §11).
+// framing that cannot be read is its cause in words, which a renderer faults
+// with, and which a body's reader and a writer to a socket answer as
+// `Malformed` (design §11).
 fn framing(version : Version, fields : List(Header), sender : Sender) : Either(String, Framing) =
     match #(headers(fields, "Transfer-Encoding"), headers(fields, "Content-Length")) {
         #([], lengths) ->
@@ -1005,10 +1007,10 @@ fn framing(version : Version, fields : List(Header), sender : Sender) : Either(S
                              <> "quoted string that does not end")
                 }
               | None ->
-                    coded(List.flatMap(parts,
-                                       fn(#(_, part)) =
-                                           List.map(part.elements, String.toAsciiLower)),
-                          sender)
+                    codingsFraming(List.flatMap(parts,
+                                                fn(#(_, part)) =
+                                                    List.map(part.elements, String.toAsciiLower)),
+                                   sender)
             }
         }
       | _ ->
@@ -1041,7 +1043,7 @@ fn lengthFraming(lengths : List(String), sender : Sender) : Either(String, Frami
 // lower case. `chunked` last is the chunked coding, named once; another
 // coding last leaves a request's body unframed, which is refused, and a
 // response's running to the close.
-fn coded(codings : List(String), sender : Sender) : Either(String, Framing) =
+fn codingsFraming(codings : List(String), sender : Sender) : Either(String, Framing) =
     if List.size(List.filter(codings, fn(coding) = coding == "chunked")) > 1 then
         Left("the head's Transfer-Encoding names chunked more than once")
     else match #(List.last(codings) == Some("chunked"), sender) {
@@ -1064,26 +1066,26 @@ fn decimal(text : String) : Option(Int) =
 // empty line that will end it, so that a body is refused as soon as what
 // must still come cannot fit. After the data of a chunk that is not the last
 // must come its ending and the last chunk's line, `0\r\n`, 5 bytes.
-fn chunks(reading : Reading,
-          bytes : Bytes,
-          consumed : Int,
-          body : Bytes) : Either(SocketError, #(Bytes, Bytes)) = {
+fn readChunks(reading : BodyReading,
+              bytes : Bytes,
+              consumed : Int,
+              body : Bytes) : Either(SocketError, #(Bytes, Bytes)) = {
     let #(sizeLine, afterSize, consumed) <-
-        line(reading,
-             bytes,
-             consumed,
-             noSize,
-             fn(soFar, byte) = withByte(soFar, byte, reading.limit));
+        readLine(reading,
+                 bytes,
+                 consumed,
+                 noSize,
+                 fn(soFar, byte) = withByte(soFar, byte, reading.limit));
     let size <- Either.fromOption(sizeLine.size, Protocol(Malformed));
     if size == 0 then
-        Either.map(trailers(reading, afterSize, consumed), fn(rest) = #(body, rest))
+        Either.map(readTrailers(reading, afterSize, consumed), fn(rest) = #(body, rest))
     else if consumed + size + 5 > reading.limit then
         Left(Protocol(BodyTooLarge))
     else {
-        let #(data, afterData) <- firstBytes(reading, afterSize, size);
+        let #(data, afterData) <- readBytes(reading, afterSize, size);
         let #(_, rest, consumed) <-
-            line(reading, afterData, consumed + size, Unit, fn(_, _) = None);
-        chunks(reading, rest, consumed, body <> data)
+            readLine(reading, afterData, consumed + size, Unit, fn(_, _) = None);
+        readChunks(reading, rest, consumed, body <> data)
     }
 }
 
@@ -1120,9 +1122,12 @@ fn hexadecimalValue(byte : Int) : Option(Int) =
 
 // RFC 9112, section 7.1.2: the trailer lines after the last chunk, dropped,
 // to the empty line that ends the body, and the bytes after it.
-fn trailers(reading : Reading, bytes : Bytes, consumed : Int) : Either(SocketError, Bytes) = {
-    let #(isEmpty, rest, consumed) <- line(reading, bytes, consumed, true, fn(_, _) = Some(false));
-    if isEmpty then Right(rest) else trailers(reading, rest, consumed)
+fn readTrailers(reading : BodyReading,
+                bytes : Bytes,
+                consumed : Int) : Either(SocketError, Bytes) = {
+    let #(isEmpty, rest, consumed) <-
+        readLine(reading, bytes, consumed, true, fn(_, _) = Some(false));
+    if isEmpty then Right(rest) else readTrailers(reading, rest, consumed)
 }
 
 // design §9: a line of the chunked coding, read on until its carriage return
@@ -1130,24 +1135,24 @@ fn trailers(reading : Reading, bytes : Bytes, consumed : Int) : Either(SocketErr
 // bytes before them, `None` for a byte the line may not hold, the bytes after
 // it, and the bytes consumed with it. Each byte is read once, however the
 // bytes come, and the line is not kept.
-fn line(reading : Reading,
-        bytes : Bytes,
-        consumed : Int,
-        acc : a,
-        step : (a, Int) -> Option(a)) : Either(SocketError, #(a, Bytes, Int)) =
+fn readLine(reading : BodyReading,
+            bytes : Bytes,
+            consumed : Int,
+            acc : a,
+            step : (a, Int) -> Option(a)) : Either(SocketError, #(a, Bytes, Int)) =
     match bytes {
         <<'\r':utf8, '\n':utf8, rest:bytes>> ->
             Right(#(acc, rest, consumed + 2))
       | <<>> or <<'\r':utf8>> -> {
-            let more <- received(reading.read, bytes, reading.deadline);
-            line(reading, more, consumed, acc, step)
+            let more <- readMore(reading.read, bytes, reading.deadline);
+            readLine(reading, more, consumed, acc, step)
         }
       | <<byte, rest:bytes>> when byte != 0x0D && byte != 0x0A ->
             // the byte and the line's ending
             if consumed + 3 > reading.limit then
                 Left(Protocol(BodyTooLarge))
             else match step(acc, byte) {
-                Some(acc) -> line(reading, rest, consumed + 1, acc, step)
+                Some(acc) -> readLine(reading, rest, consumed + 1, acc, step)
               | None -> Left(Protocol(Malformed))
             }
       | _ ->
@@ -1156,23 +1161,23 @@ fn line(reading : Reading,
 
 // The first `count` bytes and the bytes after them, read on until there are
 // as many.
-fn firstBytes(reading : Reading,
-              bytes : Bytes,
-              count : Int) : Either(SocketError, #(Bytes, Bytes)) =
+fn readBytes(reading : BodyReading,
+             bytes : Bytes,
+             count : Int) : Either(SocketError, #(Bytes, Bytes)) =
     if Bytes.size(bytes) >= count then
         Right(#(Bytes.slice(bytes, 0, count), Bytes.drop(bytes, count)))
     else {
-        let more <- received(reading.read, bytes, reading.deadline);
-        firstBytes(reading, more, count)
+        let more <- readMore(reading.read, bytes, reading.deadline);
+        readBytes(reading, more, count)
     }
 
 // RFC 9112, section 6.3: a response's body the connection's close ends,
 // within the limit, with no bytes after it.
-fn toClose(reading : Reading, bytes : Bytes) : Either(SocketError, #(Bytes, Bytes)) =
+fn readToClose(reading : BodyReading, bytes : Bytes) : Either(SocketError, #(Bytes, Bytes)) =
     if Bytes.size(bytes) > reading.limit then
         Left(Protocol(BodyTooLarge))
-    else match received(reading.read, bytes, reading.deadline) {
-        Right(more) -> toClose(reading, more)
+    else match readMore(reading.read, bytes, reading.deadline) {
+        Right(more) -> readToClose(reading, more)
       | Left(Socket(Io.Closed)) -> Right(#(bytes, <<>>))
       | Left(error) -> Left(error)
     }
@@ -1345,9 +1350,10 @@ fn kept(element : Bytes, size : Int, acc : List(String)) : List(String) = {
 }
 
 /// The pairs of every `Cookie` header in `fields`, RFC 6265's, in order.
-/// Each value is parted at `;`. Each part is parted at its first `=`, the
-/// cookie's name before it and its value after, each trimmed of the spaces
-/// and tabs around it.
+/// Each value is parted at each `;`. Each part is parted at its first `=`,
+/// the cookie's name before it and its value after, each trimmed of the
+/// spaces and tabs around it. The `;` and the `=` are read as bytes, so that
+/// no character beside one hides it, as a combining mark after it would.
 ///
 /// A part with no `=` or with an empty name is dropped. A value is
 /// otherwise kept as written, its quotes among them.
@@ -1360,16 +1366,22 @@ fn kept(element : Bytes, size : Int, acc : List(String)) : List(String) = {
 /// // => [#("theme", "dark"), #("sid", "\"a=b\""), #("lang", "sv")]
 /// ```
 export fn cookies(fields : List(Header)) : List(#(String, String)) =
-    List.flatMap(headers(fields, "Cookie"),
-                 fn(value) = List.filterMap(String.split(value, ";"), cookiePair))
+    List.flatMap(headers(fields, "Cookie"), fn(value) = {
+        let parts = Bytes.split(String.toUtf8(value), <<';':utf8>>);
+        List.filterMap(parts, cookiePair)
+    })
 
 // design §7: a part of a `Cookie` value as the cookie's name and its value,
-// each trimmed; `None` where the part has no `=` or no name.
-fn cookiePair(part : String) : Option(#(String, String)) =
-    Option.andThen(String.splitOnce(part, "="), fn(#(name, value)) = {
-        let name = trimmedText(name);
-        if name == "" then None else Some(#(name, trimmedText(value)))
-    })
+// each trimmed; `None` where the part has no `=` or no name. What is left of
+// UTF-8 is UTF-8, so the decoding loses nothing.
+fn cookiePair(part : Bytes) : Option(#(String, String)) = {
+    let #(name, value) <- Bytes.splitOnce(part, <<'=':utf8>>);
+    let name = trimmed(name);
+    if Bytes.isEmpty(name) then
+        None
+    else
+        Some(#(String.fromUtf8Lossy(name), String.fromUtf8Lossy(trimmed(value))))
+}
 
 /// The value of the first cookie named `name` in the `Cookie` headers of
 /// `headers`, as `cookies` reads them, the names compared exactly; `None`
@@ -1394,21 +1406,26 @@ export fn cookie(headers : List(Header), name : String) : Option(String) =
 /// query with no scheme and no authority, and one that begins with `//` is
 /// such a path too. `Uri.toString` faults for a reference whose path
 /// begins `//`. Any other target is absolute form, which has a scheme.
-/// A target with a fragment is of no form.
+/// A target with a fragment is of no form, and so is one whose authority is
+/// none that `Uri.parseAuthority` reads, `[::1]8080` among them.
 ///
 /// A path and a query, the whole of an origin form and what follows an
 /// absolute form's scheme and authority, are percent-encoded before they
-/// are read. Each visible ASCII character RFC 3986 writes in neither but
-/// `#` is encoded: `"`, `<`, `>`, `[`, `\`, `]`, `^`, `` ` ``, `{`, `|` and
-/// `}`. A browser sends some of them raw. A `%` before no two hexadecimal
-/// digits is encoded too, as `%25`. `Uri.percentDecode` gives each back, and
-/// the request keeps its target as written. `Uri.percentDecode` of a
-/// segment of the path it answers is never `None`, each `%` there
-/// beginning an encoding. A scheme and an authority are read as written,
-/// an IP literal's brackets among them. RFC 9112, section 3.2 has a
-/// server answer with a 400 or a redirect a target that holds a character
-/// RFC 3986 writes in no path and no query. `target` reads such a target
-/// instead.
+/// are read. A visible ASCII character that RFC 3986 writes in no path and no
+/// query is encoded: `"`, `<`, `>`, `[`, `\`, `]`, `^`, `` ` ``, `{`, `|`
+/// and `}`. A `#` alone is not, since it begins a fragment. A `%` before no
+/// two hexadecimal digits is encoded too, as `%25`. `Uri.percentDecode` gives
+/// each back, and the request keeps its target as written. Every `%` of the
+/// path that `target` answers begins an encoding. So `Uri.percentDecode` of a
+/// segment of that path is never `None`. A scheme and an authority are read
+/// as written, an IP literal's brackets among them.
+///
+/// RFC 9112, section 3.2 has a server answer a target that needs such an
+/// encoding with a 400 or a redirect to the target encoded. It warns against
+/// reading the target corrected, since a target may be written so to pass a
+/// filter that stands before the server. `target` reads it corrected all the
+/// same, since browsers send such targets. A server behind a filter that
+/// reads targets otherwise compares `request.target` itself.
 ///
 /// Whether the scheme, the authority and the `Host` header fit the server is
 /// the server's to decide, and `Uri.parseAuthority` reads a `Host` header's
@@ -1509,8 +1526,9 @@ fn absoluteForm(text : String) : Option(Uri.Reference) =
 
 // design §6: an absolute form with its path and its query encoded. The
 // scheme ends at the first `:`, and the authority after it runs from `//`
-// to the first `/`, `?` or `#`; both are kept as written. A text with no
-// `:` has no scheme, which `absoluteForm` refuses.
+// to the first `/` or `?`; both are kept as written. A text with no `:` has
+// no scheme, and one with a `#` has a fragment wherever it stands, both of
+// which `absoluteForm` refuses.
 fn pathEncoded(text : String) : String =
     match String.splitOnce(text, ":") {
         Some(#(scheme, rest)) ->
@@ -1518,7 +1536,7 @@ fn pathEncoded(text : String) : String =
                 Some(afterSlashes) -> {
                     let #(authority, path) =
                         List.splitWhile(String.toList(afterSlashes),
-                                        fn(char) = char != '/' && char != '?' && char != '#');
+                                        fn(char) = char != '/' && char != '?');
                     let encodedRest = String.fromList(authority <> encoded(path));
                     "\{scheme}://\{encodedRest}"
                 }
@@ -1574,16 +1592,16 @@ fn encoding(char : Char) : Option(#(Char, Char)) =
 /// it, or `None` where the target is of no form or its path could name
 /// something outside `root`.
 ///
-/// It reads `target`'s path, whatever the target's scheme and authority. An
-/// empty path is `/` where the target has a scheme, except in an
-/// `OPTIONS` request, whose empty path stays empty, as RFC 9110, section
-/// 4.2.3 has it. A path that does not begin with `/` is `None`, a `CONNECT` request's
-/// and an `OPTIONS` request's `*` among them. The path is parted at `/`
-/// while still encoded, its empty segments dropped, and each segment is
-/// decoded as `Uri.percentDecode` decodes it. A segment whose octets hold a
-/// separator or U+0000, or are not UTF-8, is `None`, so that `%2F` parts
-/// nothing. The segments are placed under `root` by `Path.under`, which
-/// refuses a segment `.` or `..`, `%2E%2E` among them; a path of no
+/// It reads `target`'s path, whatever the target's scheme and authority. The
+/// empty path of a target with a scheme, `http://example.org`, is read as
+/// `/`. In an `OPTIONS` request it stays empty, as RFC 9110, section 4.2.3
+/// has it. A path that does not begin with `/` is `None`, that empty path, an
+/// `OPTIONS` request's `*` and a `CONNECT` request's among them. The path is
+/// parted at `/` while still encoded, its empty segments dropped, and each
+/// segment is decoded as `Uri.percentDecode` decodes it. A segment whose
+/// octets hold a separator or U+0000, or are not UTF-8, is `None`, so that
+/// `%2F` parts nothing. The segments are placed under `root` by `Path.under`,
+/// which refuses a segment `.` or `..`, `%2E%2E` among them; a path of no
 /// segment, `/`, is `root` itself.
 ///
 /// It reads the text alone: a link under `root` may still lead out of it,
@@ -1659,14 +1677,22 @@ fn decodedSegments(encoded : List(String), acc : List(String)) : Option(List(Str
 /// ends in a carriage return and a line feed.
 ///
 /// The status line is the response's version, its status and `reason`'s
-/// phrase for it. Where the headers carry neither `Content-Length` nor
-/// `Transfer-Encoding`, and the status is no 1xx, 204 or 304, a
-/// `Content-Length` of the body's size is written after them (RFC 9110,
-/// section 8.6). A header's value is written as given. The writer cannot
-/// tell which request a response answers. So a program gives a response to
-/// `HEAD` an empty body, and among its headers the `Content-Length` a `GET`
-/// would get, since the writer would write 0 for the empty body (RFC 9110,
-/// section 9.3.2).
+/// phrase for it. A header's value is written as given. Where the headers
+/// carry neither `Content-Length` nor `Transfer-Encoding`, and the status is
+/// no 1xx, 204 or 304, a `Content-Length` of the body's size is written after
+/// them (RFC 9110, section 8.6). A body shorter than the headers' own
+/// `Content-Length` is written, since `writeBody` may write the rest.
+///
+/// A `Content-Length` or a `Transfer-Encoding` among the headers of a 1xx or
+/// a 204 is written as given, though RFC 9110, section 8.6 and RFC 9112,
+/// section 6.1 forbid both there.
+///
+/// The writer cannot tell which request a response answers. So a program
+/// gives a response to `HEAD` an empty body, and among its headers the
+/// `Content-Length` a `GET` would get, since the writer would write 0 for the
+/// empty body (RFC 9110, section 9.3.2). It gives a 2xx to a `CONNECT`
+/// request an empty body too, and the writer writes `Content-Length: 0` in
+/// it, which RFC 9110, section 8.6 forbids.
 ///
 /// ### Errors
 ///
@@ -1681,6 +1707,7 @@ fn decodedSegments(encoded : List(String), acc : List(String)) : Option(List(Str
 ///   4);
 /// - headers whose framing `readResponseBody` refuses as
 ///   `Protocol(Malformed)`;
+/// - a body longer than the headers' `Content-Length`;
 /// - a body that is not empty given with a status of 1xx, 204 or 304, or
 ///   under a head whose `Transfer-Encoding` names `chunked` last, its codings
 ///   read as `readResponseBody` reads them.
@@ -1710,14 +1737,14 @@ export fn renderResponse(response : Response, body : Bytes) : Bytes = {
     checkVersion(version);
     checkStatus(status);
     List.forEach(headers, checkHeader);
+    let headers = if isBodiless(status) then headers else withLength(headers, body);
     if isBodiless(status) then
         checkBodiless(status, body)
     else
         checkFraming(version, headers, Server, body);
     let versionName = versionText(version);
     let phrase = reason(status);
-    let statusLine = "\{versionName} \{status} \{phrase}";
-    written(statusLine, if isBodiless(status) then headers else withLength(headers, body), body)
+    written("\{versionName} \{status} \{phrase}", headers, body)
 }
 
 // RFC 9110, section 15: whether a response of the status has no body, a 1xx,
@@ -1738,20 +1765,19 @@ fn isBodiless(status : Int) : Bool =
 ///
 /// ### Errors
 ///
-/// A header, a version, headers whose framing `readRequestBody` refuses,
-/// and a body that is not empty under a head whose `Transfer-Encoding`
-/// names `chunked` last fault the caller as `renderResponse` says. So do a
-/// method and a target `parseRequest` would refuse, its cause naming the
-/// word:
+/// A header, a version, headers whose framing `readRequestBody` refuses, a
+/// body longer than the headers' `Content-Length`, and a body that is not
+/// empty under a head whose `Transfer-Encoding` names `chunked` last fault
+/// the caller as `renderResponse` says. So do a method and a target
+/// `parseRequest` would refuse, the cause naming the word:
 ///
 /// - a method that is no token, an empty one among them;
 /// - a target that is empty or holds a character outside U+0021 to U+007E,
 ///   the visible ASCII characters, `/café` among them, whose `é` a client
 ///   writes `%C3%A9`.
 ///
-/// A request's framing is refused also where its
-/// `Transfer-Encoding` does not name `chunked` last, which leaves its body
-/// no end.
+/// A request's framing is refused also where its `Transfer-Encoding` does not
+/// name `chunked` last, which leaves its body no end.
 ///
 /// ### Examples
 ///
@@ -1772,10 +1798,10 @@ export fn renderRequest(request : Request, body : Bytes) : Bytes = {
     checkTarget(target);
     checkVersion(version);
     List.forEach(headers, checkHeader);
+    let headers = if Bytes.isEmpty(body) then headers else withLength(headers, body);
     checkFraming(version, headers, Client, body);
     let versionName = versionText(version);
-    let requestLine = "\{method} \{target} \{versionName}";
-    written(requestLine, if Bytes.isEmpty(body) then headers else withLength(headers, body), body)
+    written("\{method} \{target} \{versionName}", headers, body)
 }
 
 // `HTTP/1.1`.
@@ -1826,25 +1852,28 @@ fn checkBodiless(status : Int, body : Bytes) : Unit =
         Unit
     else {
         let size = Bytes.size(body);
-        fault("a response of status \{status} has no body, and one of \{size} bytes was given")
+        fault("a response of status \{status} has no body, and one of size \{size} was given")
     }
 
 // design §9, §11: faults the writer, as a program's own error, where a
-// body's reader would refuse the headers' framing, read as the head of the
-// version and the sender, and where a body is given under headers that frame
+// body's reader would refuse the framing of the headers to write, read as the
+// head of the version and the sender; and where the body does not fit it: one
+// longer than their `Content-Length`, or one given under headers that frame
 // it as chunked, whose body is the chunks written after the head.
-fn checkFraming(version : Version, headers : List(Header), sender : Sender, body : Bytes) : Unit =
+fn checkFraming(version : Version, headers : List(Header), sender : Sender, body : Bytes) : Unit = {
+    let size = Bytes.size(body);
     match framing(version, headers, sender) {
         Left(cause) ->
             fault(cause)
-      | Right(Chunked) when !Bytes.isEmpty(body) -> {
-            let size = Bytes.size(body);
+      | Right(Length(length)) when size > length ->
+            fault("the head's Content-Length is \{length}, and a body of size \{size} was given")
+      | Right(Chunked) when size > 0 ->
             fault("a head whose Transfer-Encoding names chunked last takes its body in chunks, and "
-                      <> "one of \{size} bytes was given")
-        }
+                      <> "one of size \{size} was given")
       | Right(_) ->
             Unit
     }
+}
 
 // design §11: faults the writer, as a program's own error, where the
 // method would not read back, as `parseRequest` reads it: one that is no
@@ -1862,11 +1891,10 @@ fn checkMethod(method : String) : Unit =
 fn checkTarget(target : String) : Unit =
     if target == "" then
         fault("the target is empty")
-    else if List.any(String.toList(target),
-                     fn(char) = Char.toCodePoint(char) < 33 || Char.toCodePoint(char) > 126) then
-        fault("the target " <> Io.show(target) <> " holds a character outside U+0021 to U+007E")
-    else
+    else if isTarget(String.toUtf8(target)) then
         Unit
+    else
+        fault("the target " <> Io.show(target) <> " holds a character outside U+0021 to U+007E")
 
 // design §11: faults the writer, as a program's own error, where the
 // header would break the head: a name that is no token (RFC 9110, section
@@ -1882,8 +1910,8 @@ fn checkHeader(header : Header) : Unit =
         Unit
 
 // design §11: whether the header's value holds no carriage return, line
-// feed or U+0000, which `parseRequest` and `parseResponse` would
-// refuse, and which a writer answers as `Protocol(Malformed)`.
+// feed or U+0000, which `parseRequest` and `parseResponse` would refuse, and
+// which a writer to a socket answers as `Protocol(Malformed)`.
 fn isPlainValue(header : Header) : Bool =
     isPlain(String.toUtf8(header.value))
 
@@ -1909,9 +1937,10 @@ fn isTokenByte(byte : Int) : Bool =
 /// bytes, and a carriage return and a line feed.
 ///
 /// Empty bytes write the last chunk and an empty trailer section,
-/// `0\r\n\r\n`, since no other chunk is empty. A head that names
-/// `Transfer-Encoding: chunked` is rendered with an empty body, and the
-/// chunks are written after it.
+/// `0\r\n\r\n`, since no other chunk is empty. So an empty piece of a body
+/// ends the body, and a program with a piece that may be empty leaves it
+/// out. A head that names `Transfer-Encoding: chunked` is rendered with an
+/// empty body, and the chunks are written after it.
 ///
 /// ### Examples
 ///
@@ -1929,9 +1958,12 @@ export fn chunk(bytes : Bytes) : Bytes =
 ///
 /// A `Left` is `Socket(error)`, as `Tcp.write` answers the error:
 /// `Socket(Timeout)` where the milliseconds pass first, and `Socket(Closed)`
-/// once the connection has closed. It is `Protocol(Malformed)` where a
-/// header's value holds a carriage return, a line feed or U+0000, text
-/// another party may have sent, and nothing is written.
+/// once the connection has closed.
+///
+/// The `Left` is `Protocol(Malformed)`, and nothing is written, for what
+/// another party may have sent: a header's value that holds a carriage
+/// return, a line feed or U+0000, and headers whose framing `readRequestBody`
+/// refuses. These are looked at before anything that faults.
 ///
 /// The milliseconds bound the wait `Tcp.write` makes, and the host takes a
 /// write whole, whatever its size. So a write to an end that reads nothing
@@ -1948,7 +1980,7 @@ export fn chunk(bytes : Bytes) : Bytes =
 /// - the method;
 /// - the target;
 /// - the version;
-/// - headers whose framing `readRequestBody` refuses;
+/// - a body longer than the headers' `Content-Length`;
 /// - a body that is not empty under a head whose `Transfer-Encoding` names
 ///   `chunked` last.
 ///
@@ -1972,7 +2004,8 @@ export fn writeRequest(socket : Address(Tcp.SocketMsg),
                        request : Request,
                        body : Bytes,
                        ms : Int) : Either(SocketError, Unit) =
-    if List.all(request.headers, isPlainValue) then
+    if List.all(request.headers, isPlainValue)
+        && Either.isRight(framing(request.version, request.headers, Client)) then
         writeBody(socket, renderRequest(request, body), ms)
     else
         Left(Protocol(Malformed))
@@ -1980,9 +2013,14 @@ export fn writeRequest(socket : Address(Tcp.SocketMsg),
 /// Writes the response's head and `body` to `socket`, as `renderResponse`
 /// renders them, within `ms` milliseconds.
 ///
-/// A `Left` is `Socket(error)`, or `Protocol(Malformed)` for a header's value
-/// that holds a carriage return, a line feed or U+0000, as `writeRequest`
-/// answers it. The milliseconds bound the wait as `writeRequest` says.
+/// A `Left` is `Socket(error)`, as `writeRequest` answers it. It is
+/// `Protocol(Malformed)`, and nothing is written, for a header's value that
+/// holds a carriage return, a line feed or U+0000, and for headers whose
+/// framing `readResponseBody` refuses. These are looked at before anything
+/// that faults. The headers of a response of status 1xx, 204 or 304, which
+/// has no body whatever its headers, are not read for a framing.
+///
+/// The milliseconds bound the wait as `writeRequest` says.
 ///
 /// ### Errors
 ///
@@ -1992,7 +2030,7 @@ export fn writeRequest(socket : Address(Tcp.SocketMsg),
 /// - a header's name;
 /// - the version;
 /// - the status;
-/// - headers whose framing `readResponseBody` refuses;
+/// - a body longer than the headers' `Content-Length`;
 /// - a body that is not empty given with a status of 1xx, 204 or 304, or
 ///   under a head whose `Transfer-Encoding` names `chunked` last.
 ///
@@ -2015,14 +2053,21 @@ export fn writeRequest(socket : Address(Tcp.SocketMsg),
 export fn writeResponse(socket : Address(Tcp.SocketMsg),
                         response : Response,
                         body : Bytes,
-                        ms : Int) : Either(SocketError, Unit) =
-    if List.all(response.headers, isPlainValue) then
+                        ms : Int) : Either(SocketError, Unit) = {
+    let isFramed =
+        isBodiless(response.status)
+            || Either.isRight(framing(response.version, response.headers, Server));
+    if isFramed && List.all(response.headers, isPlainValue) then
         writeBody(socket, renderResponse(response, body), ms)
     else
         Left(Protocol(Malformed))
+}
 
 /// Writes one chunk of the chunked transfer coding to `socket`, as `chunk`
-/// renders it, within `ms` milliseconds; empty bytes write the last chunk.
+/// renders it, within `ms` milliseconds.
+///
+/// Empty bytes write the last chunk, which ends the body. So a program with a
+/// piece that may be empty leaves it out.
 ///
 /// A `Left` is `Socket(error)`, as `writeRequest` answers it. The chunks
 /// follow a head that names `Transfer-Encoding: chunked`, written with an
@@ -2034,7 +2079,8 @@ export fn writeResponse(socket : Address(Tcp.SocketMsg),
 ///
 /// ### Examples
 ///
-/// A server's handler that answers with a body in chunks, one for each part:
+/// A server's handler that answers with a body in chunks, one for each part
+/// that is not empty:
 ///
 /// ```ernest
 /// fn stream(socket : Address(Tcp.SocketMsg),
@@ -2042,8 +2088,10 @@ export fn writeResponse(socket : Address(Tcp.SocketMsg),
 ///     let chunked = [Http.Header(name = "Transfer-Encoding", value = "chunked")];
 ///     let response = Http.Response(version = Http.http11, status = 200, headers = chunked);
 ///     let _ <- Http.writeResponse(socket, response, <<>>, 5000);
+///     let pieces = List.filter(parts, fn(part) = !String.isEmpty(part));
 ///     let _ <-
-///         List.tryForEach(parts, fn(part) = Http.writeChunk(socket, String.toUtf8(part), 5000));
+///         List.tryForEach(pieces,
+///                         fn(piece) = Http.writeChunk(socket, String.toUtf8(piece), 5000));
 ///     Http.writeChunk(socket, <<>>, 5000)
 /// }
 ///
@@ -2183,13 +2231,13 @@ export fn reason(status : Int) : String =
 /// Http.date(784111777000)
 /// // => "Sun, 06 Nov 1994 08:49:37 GMT"
 /// ```
-export fn date(time : Int) : String =
-    if time >= year10000 then
+export fn date(time : Int) : String = {
+    let civil = Time.toCivil(time);
+    if civil.year > 9999 then
         fault("the time is past the year 9999")
-    else if time < yearZero then
+    else if civil.year < 0 then
         fault("the time is before the year 0")
-    else {
-        let civil = Time.toCivil(time);
+    else
         String.join([String.slice(dayName(civil), 0, 3) <> ",",
                      twoDigits(civil.day),
                      monthName(civil.month),
@@ -2197,14 +2245,7 @@ export fn date(time : Int) : String =
                      timeOfDay(civil),
                      "GMT"],
                     " ")
-    }
-
-// design §12: the first millisecond of the year 10000 and of the year 0,
-// in milliseconds since the epoch, the bounds of the years IMF-fixdate
-// writes in four digits.
-let year10000 = 253402300800000
-
-let yearZero = -62167219200000
+}
 
 /// The time, in milliseconds since the epoch, that `text` writes as an
 /// HTTP date; `None` for a text of no such form.
@@ -2213,8 +2254,8 @@ let yearZero = -62167219200000
 /// `Sun, 06 Nov 1994 08:49:37 GMT`, RFC 850's, `Sunday, 06-Nov-94 08:49:37
 /// GMT`, and asctime's, `Sun Nov  6 08:49:37 1994`. A text is read in its
 /// form's case and spacing alone, and its day of the week must be its
-/// date's. A date or a time of day the calendar has not, a 60th second
-/// among them, is `None`.
+/// date's. A date or a time of day the calendar has not is `None`. So is
+/// second 60, with which the RFC's grammar lets a leap second be written.
 ///
 /// RFC 850's year of two digits is the latest year with those digits in
 /// which the text's date and time of day are not more than 50 years after
@@ -2329,13 +2370,9 @@ fn timeOfDay(civil : Time.Civil) : String =
 fn twoDigits(number : Int) : String =
     String.padStart(Int.toString(number), 2, "0")
 
-// A year in four digits, or as many as it has, a year before 0 with its
-// sign before them, as `Clock.toString` writes one (report Appendix E.15).
+// A year, 0 to 9999, in four digits.
 fn yearText(year : Int) : String =
-    if year < 0 then
-        "-" <> String.padStart(Int.toString(-year), 4, "0")
-    else
-        String.padStart(Int.toString(year), 4, "0")
+    String.padStart(Int.toString(year), 4, "0")
 
 // The day of the week of the date, in full. Every caller's date is one
 // `Time.toCivil` answers, which the calendar has, so `None` does not come,
@@ -2364,8 +2401,7 @@ fn monthName(month : Int) : String =
 let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 //
-// The tests (report §9.3), run by `ern test` as every library's are,
-// written with the code but where a case says it is a regression test.
+// The tests (report §9.3), run by `ern test` as every library's are.
 //
 
 // The head a parse found, or none.
@@ -2451,7 +2487,7 @@ let ernestAlone =
         Test.equal(#(modules, foreignLines), #(Right(["src/http.ern"]), Right([])))
     })
 
-// design §3: written with the code.
+// design §3
 let namedValues =
     Test.Case(name = "http11 writes HTTP/1.1, and defaultLimits lets in a line of 8192 bytes",
               run = fn() = {
@@ -2532,7 +2568,7 @@ let targetRead = Test.Case(name = "a target is read in its form by the method", 
                 Some(pathAndQuery("/", None))])
 })
 
-// design §6: written with the code.
+// design §6
 let originSlashes =
     Test.Case(name = "an origin-form target that begins with // is a path",
               run = fn() =
@@ -2541,9 +2577,10 @@ let originSlashes =
                               Some(pathAndQuery("//", None)),
                               Some(pathAndQuery("/a//b", None))]))
 
-// design §6
+// design §6: a target with a fragment and one whose authority
+// `Uri.parseAuthority` does not read are among them.
 let noForm =
-    Test.Case(name = "a target of no form, one with a fragment among them, is None",
+    Test.Case(name = "a target of no form is None",
               run = fn() =
                   Test.equal(List.filter([#("GET", "/p#f"),
                                           #("GET", "http://h/p#f"),
@@ -2553,6 +2590,8 @@ let noForm =
                                           #("GET", "/a{b}#f"),
                                           #("GET", "http://a{b}/"),
                                           #("GET", "ht{tp://h/"),
+                                          #("GET", "http://[::1]8080/"),
+                                          #("CONNECT", "[::1]8080"),
                                           #("CONNECT", "/"),
                                           #("CONNECT", "www.example.com:80/"),
                                           #("CONNECT", "http://www.example.com/"),
@@ -2606,33 +2645,31 @@ let browserTargets =
     })
 
 // design §6: an authority is read as written, an IP literal's brackets
-// among it, in an absolute form and in CONNECT's, and an absolute form's
-// path and query after it encoded, one with no authority among them
+// among it, in an absolute form and in CONNECT's. What follows an absolute
+// form's authority is encoded, a query with no path before it among them, and
+// so is what follows the scheme of one with no authority.
 let literalAuthority =
     Test.Case(name = "an authority's IP literal is kept, and the path and query after it encoded",
-              run = fn() =
+              run = fn() = {
+                  let reference =
+                      fn(scheme, authority, path, query) =
+                          Some(Uri.Reference(=scheme, =authority, =path, =query, fragment = None));
+                  let authority =
+                      fn(host, port) = Some(Uri.Authority(userinfo = None, =host, =port));
                   Test.equal([targetOf("GET", "http://[::1]:8080/a[b]?q={x}"),
+                              targetOf("GET", "http://[::1]:80/"),
                               targetOf("CONNECT", "[::1]:443"),
+                              targetOf("GET", "http://h?a[]=1"),
                               targetOf("GET", "urn:a{b}")],
-                             [Some(Uri.Reference(scheme = Some("http"),
-                                                 authority = Some(Uri.Authority(userinfo = None,
-                                                                                host = "::1",
-                                                                                port = Some(8080))),
-                                                 path = "/a%5Bb%5D",
-                                                 query = Some("q=%7Bx%7D"),
-                                                 fragment = None)),
-                              Some(Uri.Reference(scheme = None,
-                                                 authority = Some(Uri.Authority(userinfo = None,
-                                                                                host = "::1",
-                                                                                port = Some(443))),
-                                                 path = "",
-                                                 query = None,
-                                                 fragment = None)),
-                              Some(Uri.Reference(scheme = Some("urn"),
-                                                 authority = None,
-                                                 path = "a%7Bb%7D",
-                                                 query = None,
-                                                 fragment = None))]))
+                             [reference(Some("http"),
+                                        authority("::1", Some(8080)),
+                                        "/a%5Bb%5D",
+                                        Some("q=%7Bx%7D")),
+                              reference(Some("http"), authority("::1", Some(80)), "/", None),
+                              reference(None, authority("::1", Some(443)), "", None),
+                              reference(Some("http"), authority("h", None), "", Some("a%5B%5D=1")),
+                              reference(Some("urn"), None, "a%7Bb%7D", None)])
+              })
 
 // design §6: a `%` before no two hexadecimal digits is read as `%25`, and
 // one before two, in either case, is kept with them
@@ -2649,8 +2686,7 @@ let lonePercent =
                               Some(#("/%25%41", None))]))
 
 // report Appendix G.12, design §6: each segment of the path a target is
-// read with decodes, since each `%` there begins an encoding; written
-// after the code.
+// read with decodes, since each `%` there begins an encoding.
 let segmentsDecode = Test.Case(name = "each segment of a target's path decodes", run = fn() = {
     let segments =
         fn(text) =
@@ -3330,7 +3366,6 @@ let values =
               })
 
 // design §10: each error in its words, the four constructors in their order.
-// Written with the code.
 let errorWords =
     Test.Case(name = "an error is in its words",
               run = fn() =
@@ -3339,8 +3374,7 @@ let errorWords =
                              ["malformed", "line too long", "headers too large", "body too large"]))
 
 // design §10: an error of a function over a socket in words, the parse's
-// as `errorText` words it and the socket's as `Io.errorText` does. Written
-// with the code.
+// as `errorText` words it and the socket's as `Io.errorText` does.
 let socketErrorWords =
     Test.Case(name = "an error over a socket is in the parse's words or the socket's",
               run = fn() =
@@ -3492,6 +3526,21 @@ let cookieParts =
                               #("c", "\"q"),
                               #("d", "")]))
 
+// design §7: a mark, a joiner or a variation selector makes one grapheme with
+// the `;` or the `=` before it, as U+0600 does with the one after it.
+let cookieMarks =
+    Test.Case(name = "a cookie is parted at a ; and a = whatever character stands beside them",
+              run = fn() =
+                  Test.equal(List.map(["a=1;\u{301}b=2",
+                                       "sid=\u{301}x; b=1",
+                                       "a=\u{200D}1;\u{FE0F}b=2",
+                                       "a\u{600}=1\u{600};b=2"],
+                                      fn(value) = cookies([Header(name = "Cookie", =value)])),
+                             [[#("a", "1"), #("\u{301}b", "2")],
+                              [#("sid", "\u{301}x"), #("b", "1")],
+                              [#("a", "\u{200D}1"), #("\u{FE0F}b", "2")],
+                              [#("a\u{600}", "1\u{600}"), #("b", "2")]]))
+
 // design §7
 let cookieFound =
     Test.Case(name = "a cookie is the first value under its name, compared exactly", run = fn() = {
@@ -3534,49 +3583,79 @@ let rendered =
                               Some("HTTP/9.0 404 Not Found\r\nContent-Length: 0\r\n\r\n")])
               })
 
-// design §11: written with the code.
+// design §11: a header's name that is no token and a header's value that holds
+// what none may, in a request and in a response, a method that is no token, a
+// target that holds what none may, a status that is not three digits, and an
+// empty name, method and target each fault with a cause that names the word.
 let renderFaults =
-    Test.Case(name = "a head that would not read back as written faults its writer", run = fn() = {
-        let request = Request(method = "GET", target = "/", version = http11, headers = []);
-        let response = Response(version = http11, status = 200, headers = []);
-        let withHeader =
-            fn(name, value) =
-                renderResponse(Response(..response, headers = [Header(=name, =value)]), <<>>);
-        let faults =
-            [#(fn() = withHeader("X Y", "a"), "the header name \"X Y\" is no token"),
-             #(fn() = withHeader("", "a"), "the header name \"\" is no token"),
-             #(fn() = withHeader("X", "a\r\nSet-Cookie: evil"),
-               "the value of the header X, \"a\\r\\nSet-Cookie: evil\", holds a carriage return, a "
-                   <> "line feed or U+0000"),
-             #(fn() = withHeader("X", "a\u{0}b"),
-               "the value of the header X, \"a\\u{0}b\", holds a carriage return, a line feed or "
-                   <> "U+0000"),
-             #(fn() = renderRequest(Request(..request, method = "GE T"), <<>>),
-               "the method \"GE T\" is no token"),
-             #(fn() = renderRequest(Request(..request, method = "GET("), <<>>),
-               "the method \"GET(\" is no token"),
-             #(fn() = renderRequest(Request(..request, method = ""), <<>>),
-               "the method \"\" is no token"),
-             #(fn() = renderRequest(Request(..request, target = "/a\r\nb"), <<>>),
-               "the target \"/a\\r\\nb\" holds a character outside U+0021 to U+007E"),
-             #(fn() = renderRequest(Request(..request, target = "/café"), <<>>),
-               "the target \"/café\" holds a character outside U+0021 to U+007E"),
-             #(fn() = renderRequest(Request(..request, target = ""), <<>>), "the target is empty"),
-             #(fn() = renderResponse(Response(..response, status = 204), String.toUtf8("oops")),
-               "a response of status 204 has no body, and one of 4 bytes was given"),
-             #(fn() = renderResponse(Response(..response, status = 1000), <<>>),
-               "the status 1000 is not three digits"),
-             #(fn() = renderResponse(Response(..response, status = 99), <<>>),
-               "the status 99 is not three digits"),
-             #(fn() = renderResponse(Response(..response, status = -1), <<>>),
-               "the status -1 is not three digits")];
-        Test.equal(List.map(faults, fn(#(write, cause)) = Test.faults(write, cause)),
-                   List.repeat(Test.Passed, List.size(faults)))
-    })
+    Test.Case(name = "a header, a method, a target or a status a reader refuses faults its writer",
+              run = fn() = {
+                  let noToken = fn(name) = {
+                      let shownName = Io.show(name);
+                      #(Header(=name, value = "a"), "the header name \{shownName} is no token")
+                  };
+                  let broken = fn(value) = {
+                      let shownValue = Io.show(value);
+                      #(Header(name = "X", =value),
+                        "the value of the header X, \{shownValue}, holds a carriage return, a line "
+                            <> "feed or U+0000")
+                  };
+                  let headerFaults =
+                      List.flatMap(List.map(["X Y", "", "X:", "X: a", "X\u{7f}", "X\u{e9}"],
+                                            noToken)
+                                       <> List.map(["a\r\nSet-Cookie: evil",
+                                                    "a\rb",
+                                                    "a\nb",
+                                                    "a\u{0}b"],
+                                                   broken),
+                                   fn(#(header, cause)) = {
+                                       let headers = [Header(name = "Host", value = "a"), header];
+                                       [#(fn() = renderRequest(asked(headers), <<>>), cause),
+                                        #(fn() = renderResponse(answered(headers), <<>>), cause)]
+                                   });
+                  let methodFaults = List.map(["GE T", "GET(", ""], fn(method) = {
+                      let shownMethod = Io.show(method);
+                      #(fn() = renderRequest(Request(..asked([]), =method), <<>>),
+                        "the method \{shownMethod} is no token")
+                  });
+                  let withTarget =
+                      fn(target) = fn() = renderRequest(Request(..asked([]), =target), <<>>);
+                  let targetFaults =
+                      [#(withTarget(""), "the target is empty")]
+                          <> List.map(["/a\r\nb", "/a b", "/a\u{7f}", "/caf\u{e9}"], fn(text) = {
+                              let shownTarget = Io.show(text);
+                              #(withTarget(text),
+                                "the target \{shownTarget} holds a character outside U+0021 to "
+                                    <> "U+007E")
+                          });
+                  let statusFaults =
+                      List.map([1000, 99, -1],
+                               fn(status) =
+                                   #(fn() = renderResponse(Response(..answered([]), =status), <<>>),
+                                     "the status \{status} is not three digits"));
+                  let faults = headerFaults <> methodFaults <> targetFaults <> statusFaults;
+                  Test.equal(List.map(faults, fn(#(write, cause)) = Test.faults(write, cause)),
+                             List.repeat(Test.Passed, List.size(faults)))
+              })
+
+// design §11, RFC 9110, section 5.6.2: a method and a header's name of each
+// mark a token holds, of digits and of letters, and a target of the first and
+// the last visible ASCII character.
+let writtenWords =
+    Test.Case(name = "a token's every character and a target's first and last are written",
+              run = fn() = {
+                  let token = "!#$%&'*+-.^_`|~09AZaz";
+                  let headers = [Header(name = token, value = "a")];
+                  let request = Request(method = token, target = "!~", version = http11, =headers);
+                  let response = Response(version = http11, status = 204, =headers);
+                  Test.equal(#(String.fromUtf8(renderRequest(request, <<>>)),
+                               String.fromUtf8(renderResponse(response, <<>>))),
+                             #(Some("\{token} !~ HTTP/1.1\r\n\{token}: a\r\n\r\n"),
+                               Some("HTTP/1.1 204 No Content\r\n\{token}: a\r\n\r\n")))
+              })
 
 // design §11: a version whose major or minor is not one digit, which both
-// readers refuse, faults its writer, a request's and a response's. Written
-// with the code.
+// readers refuse, faults its writer, a request's and a response's.
 let versionFaults =
     Test.Case(name = "a version of a number that is not one digit faults its writer", run = fn() = {
         let request =
@@ -3603,7 +3682,7 @@ let versionFaults =
 // coding is `chunked`, the codings read as a body's reader reads them,
 // faults its writer, a request's and a response's; a coding with a
 // parameter is not `chunked`, and a body under another coding last, or an
-// empty one under `chunked`, is written. Written with the code.
+// empty one under `chunked`, is written.
 let chunkedBodyFaults =
     Test.Case(name = "a body under a head whose last coding is chunked faults its writer",
               run = fn() = {
@@ -3616,7 +3695,7 @@ let chunkedBodyFaults =
                   let cause =
                       fn(size : Int) =
                           "a head whose Transfer-Encoding names chunked last takes its body in "
-                              <> "chunks, and one of \{size} bytes was given";
+                              <> "chunks, and one of size \{size} was given";
                   let faults =
                       [#(fn() = request(["chunked"], "0\r\n\r\n"), cause(5)),
                        #(fn() = request(["gzip", "CHUNKED"], "{}"), cause(2)),
@@ -3632,6 +3711,45 @@ let chunkedBodyFaults =
                                          <> "Transfer-Encoding: chunked, gzip\r\n\r\n"
                                          <> "x"),
                                 Some("POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n")]))
+              })
+
+// design §11: a body longer than the headers' `Content-Length`, in a request
+// and in a response, and one given with a status that has none, whatever the
+// headers, fault their writer. A body of that length and a shorter one, whose
+// rest `writeBody` may write, are written.
+let unfitBodyFaults =
+    Test.Case(name = "a body that does not fit its head faults its writer, and a shorter is written",
+              run = fn() = {
+                  let request =
+                      fn(headers, body) = renderRequest(asked(headers), String.toUtf8(body));
+                  let response =
+                      fn(status, headers, body) =
+                          renderResponse(Response(..answered(headers), =status),
+                                         String.toUtf8(body));
+                  let faults =
+                      [#(fn() = request(sized("3"), "gone"),
+                         "the head's Content-Length is 3, and a body of size 4 was given"),
+                       #(fn() = response(200, sized("3"), "gone"),
+                         "the head's Content-Length is 3, and a body of size 4 was given"),
+                       #(fn() = response(200, sized("0"), "a"),
+                         "the head's Content-Length is 0, and a body of size 1 was given"),
+                       #(fn() = response(204, [], "oops"),
+                         "a response of status 204 has no body, and one of size 4 was given"),
+                       #(fn() = response(304, sized("1"), "a"),
+                         "a response of status 304 has no body, and one of size 1 was given"),
+                       #(fn() = response(101, [], "a"),
+                         "a response of status 101 has no body, and one of size 1 was given")];
+                  Test.equal(#(List.map(faults, fn(#(write, cause)) = Test.faults(write, cause)),
+                               List.map([request(sized("3"), "all"),
+                                         request(sized("3"), "al"),
+                                         response(200, sized("3"), "all"),
+                                         response(200, sized("3"), "")],
+                                        String.fromUtf8)),
+                             #(List.repeat(Test.Passed, List.size(faults)),
+                               [Some("POST / HTTP/1.1\r\nContent-Length: 3\r\n\r\nall"),
+                                Some("POST / HTTP/1.1\r\nContent-Length: 3\r\n\r\nal"),
+                                Some("HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nall"),
+                                Some("HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\n")]))
               })
 
 // design §9, §11: headers whose framing a body's reader refuses as
@@ -3834,8 +3952,8 @@ let dates =
                                        784111777999,
                                        0,
                                        -62135596800000,
-                                       yearZero,
-                                       year10000 - 1],
+                                       -62167219200000,
+                                       253402300799999],
                                       date),
                              ["Sun, 06 Nov 1994 08:49:37 GMT",
                               "Sun, 06 Nov 1994 08:49:37 GMT",
@@ -3846,12 +3964,12 @@ let dates =
 
 // design §12, report §7.4: a time outside the years 0 to 9999, which
 // IMF-fixdate cannot write, faults with the cause `date`'s page gives.
-// Written with the code.
 let datesOutside =
     Test.Case(name = "a date outside the years 0 to 9999 faults",
               run = fn() =
-                  Test.equal([Test.faults(fn() = date(year10000), "the time is past the year 9999"),
-                              Test.faults(fn() = date(yearZero - 1),
+                  Test.equal([Test.faults(fn() = date(253402300800000),
+                                          "the time is past the year 9999"),
+                              Test.faults(fn() = date(-62167219200001),
                                           "the time is before the year 0")],
                              [Test.Passed, Test.Passed]))
 
@@ -3872,24 +3990,102 @@ let threeForms =
                                        "Sun, 06-Nov-94 08:49:37 GMT",
                                        "Sun, 06 Nov 1994 08:49:37",
                                        "Wed, 30 Feb 1994 08:49:37 GMT",
-                                       "Sat, 31 Dec 2016 23:59:60 GMT",
                                        ""],
                                       parseDate),
                              [Some(784111777000), Some(784111777000), Some(784111777000)]
                                  <> [Some(784975777000)]
-                                 <> List.repeat(None, 11)))
+                                 <> List.repeat(None, 10)))
 
-// design §12: a regression test: IMF-fixdate's year was read with its sign,
-// and a year before 0 faulted in `date`, which wrote it back, where any text
-// of no form the section names is `None`.
-let signedYears =
-    Test.Case(name = "a date whose year has a sign is None",
+// design §12: a time in each month, on each day of the week, as each of the
+// three forms writes it.
+let namedDates =
+    Test.Case(name = "every month and every day of the week is read by its name in each form",
+              run = fn() = {
+                  let written =
+                      [#(757586977000,
+                         ["Mon, 03 Jan 1994 08:49:37 GMT",
+                          "Monday, 03-Jan-94 08:49:37 GMT",
+                          "Mon Jan  3 08:49:37 1994"]),
+                       #(760697377000,
+                         ["Tue, 08 Feb 1994 08:49:37 GMT",
+                          "Tuesday, 08-Feb-94 08:49:37 GMT",
+                          "Tue Feb  8 08:49:37 1994"]),
+                       #(763807777000,
+                         ["Wed, 16 Mar 1994 08:49:37 GMT",
+                          "Wednesday, 16-Mar-94 08:49:37 GMT",
+                          "Wed Mar 16 08:49:37 1994"]),
+                       #(767522977000,
+                         ["Thu, 28 Apr 1994 08:49:37 GMT",
+                          "Thursday, 28-Apr-94 08:49:37 GMT",
+                          "Thu Apr 28 08:49:37 1994"]),
+                       #(768127777000,
+                         ["Thu, 05 May 1994 08:49:37 GMT",
+                          "Thursday, 05-May-94 08:49:37 GMT",
+                          "Thu May  5 08:49:37 1994"]),
+                       #(772188577000,
+                         ["Tue, 21 Jun 1994 08:49:37 GMT",
+                          "Tuesday, 21-Jun-94 08:49:37 GMT",
+                          "Tue Jun 21 08:49:37 1994"]),
+                       #(773830177000,
+                         ["Sun, 10 Jul 1994 08:49:37 GMT",
+                          "Sunday, 10-Jul-94 08:49:37 GMT",
+                          "Sun Jul 10 08:49:37 1994"]),
+                       #(777977377000,
+                         ["Sat, 27 Aug 1994 08:49:37 GMT",
+                          "Saturday, 27-Aug-94 08:49:37 GMT",
+                          "Sat Aug 27 08:49:37 1994"]),
+                       #(779100577000,
+                         ["Fri, 09 Sep 1994 08:49:37 GMT",
+                          "Friday, 09-Sep-94 08:49:37 GMT",
+                          "Fri Sep  9 08:49:37 1994"]),
+                       #(781951777000,
+                         ["Wed, 12 Oct 1994 08:49:37 GMT",
+                          "Wednesday, 12-Oct-94 08:49:37 GMT",
+                          "Wed Oct 12 08:49:37 1994"]),
+                       #(784111777000,
+                         ["Sun, 06 Nov 1994 08:49:37 GMT",
+                          "Sunday, 06-Nov-94 08:49:37 GMT",
+                          "Sun Nov  6 08:49:37 1994"]),
+                       #(788863777000,
+                         ["Sat, 31 Dec 1994 08:49:37 GMT",
+                          "Saturday, 31-Dec-94 08:49:37 GMT",
+                          "Sat Dec 31 08:49:37 1994"])];
+                  Test.equal(List.map(written, fn(#(_, texts)) = List.map(texts, parseDate)),
+                             List.map(written, fn(#(time, _)) = List.repeat(Some(time), 3)))
+              })
+
+// design §12: a year with a sign, and one of more digits than its form's or
+// fewer, is of no form, so that no year outside 0 to 9999 reaches `date`,
+// which faults on one. The day of the week is right in each, so that the
+// year alone refuses it.
+let otherYears =
+    Test.Case(name = "a date whose year is not its form's count of digits is None",
               run = fn() =
-                  Test.equal(List.map(["Sun, 06 Nov -001 08:49:37 GMT",
-                                       "Sun, 06 Nov +994 08:49:37 GMT",
-                                       "Sun Nov  6 08:49:37 -001"],
+                  Test.equal(List.map(["Sat, 06 Nov -001 08:49:37 GMT",
+                                       "Thu, 06 Nov +994 08:49:37 GMT",
+                                       "Sat Nov  6 08:49:37 -001",
+                                       "Sat, 06 Nov 99999 08:49:37 GMT",
+                                       "Sat Nov  6 08:49:37 99999",
+                                       "Sat Nov  6 08:49:37 94",
+                                       "Sunday, 06-Nov-1994 08:49:37 GMT",
+                                       "Saturday, 06-Nov-4 08:49:37 GMT"],
                                       parseDate),
-                             [None, None, None]))
+                             List.repeat(None, 8)))
+
+// design §12: the RFC's grammar writes a leap second so, such as the one that
+// ended 2016, and the calendar has none.
+let secondSixty =
+    Test.Case(name = "second 60 is None in each of the three forms, where second 59 is read",
+              run = fn() = {
+                  let read =
+                      fn(second : Int) =
+                          List.map(["Sat, 31 Dec 2016 23:59:\{second} GMT",
+                                    "Saturday, 31-Dec-16 23:59:\{second} GMT",
+                                    "Sat Dec 31 23:59:\{second} 2016"],
+                                   parseDate);
+                  Test.equal(#(read(59), read(60)),
+                             #(List.repeat(Some(1483228799000), 3), List.repeat(None, 3)))
+              })
 
 // design §12
 let twoDigitYears =
@@ -3912,9 +4108,9 @@ let twoDigitYears =
                              #(Some(january(current + 50)), Some(january(current - 49))))
               })
 
-// design §12: a regression test: the year was decided by the year alone, so
-// on the test's day `31-Dec-76`, 50 years and two months ahead, was read as
-// 2076.
+// design §12: the year is decided by the date and the time of day, and not by
+// the year alone: `31-Dec-76`, 50 years and two months ahead of the case's
+// day, is 1976.
 let fiftyYearsAhead =
     Test.Case(name = "RFC 850's year is in the past where its moment is more than 50 years ahead",
               run = fn() = {
@@ -4350,8 +4546,7 @@ let chunkedBody =
                                            String.toUtf8("GET")))))
               })
 
-// design §9: written after the code, which reads a body on from the bytes
-// carried: a body of a size and a chunked one, split at each of their bytes
+// design §9: a body of a size and a chunked one, split at each of their bytes
 // between the bytes carried and the socket, the bytes after them on the
 // socket, are read as the body sent whole, and those bytes are answered after
 // it. `bodyInPieces` covers a body that comes over more than one read, a
@@ -4664,9 +4859,7 @@ let bodilessStatuses =
     Test.Case(name = "a response of 1xx, 204 or 304 has no body, whatever its headers",
               run = fn() = {
                   // a body of 5 bytes, 3 of them carried, would wait for the other 2,
-                  // and a quote left open in a Transfer-Encoding would be malformed;
-                  // that last line is a regression line, written after the code,
-                  // and holds a 204 alone
+                  // and a quote left open in a Transfer-Encoding would be malformed
                   let read = fn(socket, headers, status) = {
                       let response = Response(..answered(headers), =status);
                       readResponseBody(socket, String.toUtf8("abc"), response, 100, 1000)
@@ -4713,16 +4906,14 @@ let bodyTooLarge =
                                                   String.toUtf8("0123456789x"),
                                                   answered([]),
                                                   10,
-                                                  0),
-                                 // no body, whose 0 bytes are past a limit of -1
-                                 readRequestBody(socket, <<>>, asked([]), -1, 0)]),
+                                                  0)]),
                      served(["5\r\nhello\r\n1;aaaaaaaaaaaaa"],
                             StaysOpen,
                             fn(socket) = readRequestBody(socket, <<>>, asked(chunked), 20, 1000)),
                      served(["0123456789abcdefghijk"],
                             StaysOpen,
                             fn(socket) = readResponseBody(socket, <<>>, answered([]), 20, 1000))),
-                   #(Right(List.repeat(Left(Protocol(BodyTooLarge)), 7)),
+                   #(Right(List.repeat(Left(Protocol(BodyTooLarge)), 6)),
                      Right(Left(Protocol(BodyTooLarge))),
                      Right(Left(Protocol(BodyTooLarge)))))
     })
@@ -4756,6 +4947,29 @@ let limitExact =
                                            List.size(bodies)),
                                List.repeat(Left(Protocol(BodyTooLarge)), List.size(bodies))))
               })
+
+// design §9: a body of no bytes, a request's whose headers frame none, one of
+// a size, one that runs to the close and a chunked one, is read under a limit
+// that its framing fits and refused under one below 0.
+let limitBelowZero =
+    Test.Case(name = "a limit below 0 lets no body in, one of no bytes among them", run = fn() = {
+        let read =
+            fn(headers, sender, text, limit) =
+                readBody(fn(_) = Left(Io.Closed),
+                         String.toUtf8(text),
+                         framing(http11, headers, sender),
+                         limit,
+                         1000);
+        let readEach =
+            fn(limit, chunkedLimit) =
+                [read([], Client, "", limit),
+                 read(sized("0"), Client, "", limit),
+                 read([], Server, "", limit),
+                 read(transferCoded(["chunked"]), Client, "0\r\n\r\n", chunkedLimit)];
+        Test.equal(#(readEach(-1, -1), readEach(0, 5)),
+                   #(List.repeat(Left(Protocol(BodyTooLarge)), 4),
+                     List.repeat(Right(#(<<>>, <<>>)), 4)))
+    })
 
 // design §9: a chunked body is refused as soon as the bytes read cannot fit
 // the limit. Beside the bytes read stands the size of the shortest body that
@@ -4803,7 +5017,7 @@ let headReadsNoBody =
 // design §9: a body's read has no line and no head, so a body of one line
 // longer than the default limits' line, a chunk's extension longer than it
 // and a trailer larger than their headers are read within the body's own
-// limit; written after the code.
+// limit.
 let bodyReadsNoLine = Test.Case(name = "a body's read meets no limit of a head's", run = fn() = {
     let line = String.repeat("a", 20000);
     let chunked = transferCoded(["chunked"]);
@@ -4873,10 +5087,10 @@ let malformedBody =
                    Right(List.repeat(Left(Protocol(Malformed)), List.size(cases))))
     })
 
-// design §9, RFC 9112, section 6.1: a regression test: the chunked coding
-// was read and the bytes after it answered as the next request's, so a
-// client and a server that read the length could disagree on where the
-// next request begins.
+// design §9, RFC 9112, section 6.1: a client and a server that each read
+// another of two framings would disagree on where the next message begins, so
+// that the bytes after the body would be read as a request the client never
+// sent.
 let framedTwice =
     Test.Case(name = "Transfer-Encoding beside Content-Length, or chunked twice, is malformed",
               run = fn() = {
@@ -4897,7 +5111,7 @@ let framedTwice =
                              Right(List.repeat(Left(Protocol(Malformed)), 5)))
               })
 
-// design §9, RFC 9112, section 6.3: written with the code.
+// design §9, RFC 9112, section 6.3
 let unchunkedResponse =
     Test.Case(name = "a response whose last coding is not chunked runs to the close", run = fn() = {
         let responses =
@@ -4991,7 +5205,7 @@ fn exchanged(write : (Address(Tcp.SocketMsg)) -> b,
     Right(#(written, answer))
 }
 
-// design §11: written with the code.
+// design §11
 let requestWritten =
     Test.Case(name = "a request written to a socket is read back whole, its body after it",
               run = fn() = {
@@ -5015,7 +5229,7 @@ let requestWritten =
                                              <<>>)))))
               })
 
-// design §11: written with the code.
+// design §11
 let responseWritten =
     Test.Case(name = "a response written to a socket is read back whole, its body after it",
               run = fn() = {
@@ -5038,7 +5252,7 @@ let responseWritten =
                                              <<>>)))))
               })
 
-// design §11: written with the code.
+// design §11
 let chunksWritten =
     Test.Case(name = "a chunked response written head and chunks is read back as their bytes",
               run = fn() = {
@@ -5059,8 +5273,7 @@ let chunksWritten =
 
 // design §11: a response whose head names `Content-Length`, its first piece
 // written with the head and the others after it as they are, is read back
-// whole, the head's `Content-Length` its own and no other. A regression
-// test, written after the code
+// whole, the head's `Content-Length` its own and no other.
 let piecesWritten =
     Test.Case(name = "a response written head and pieces under Content-Length is read back whole",
               run = fn() = {
@@ -5085,10 +5298,8 @@ let piecesWritten =
 // segment whose octets hold a separator or U+0000, are not UTF-8 or are a
 // step, encoded or not, are `None`; an empty path of a target with a
 // scheme is `/`, but an `OPTIONS` request's, which is `None`, with a query
-// or without; empty segments are dropped, a query parted off, and a name
-// that begins with a dot kept. Written with the code, the targets those
-// the steps were weighed on, and the `OPTIONS` ones after the reading of
-// RFC 9110, section 4.2.3
+// or without (RFC 9110, section 4.2.3); empty segments are dropped, a query
+// parted off, and a name that begins with a dot kept.
 let filePaths =
     Test.Case(name = "a request's path is placed under a root, its segments decoded first",
               run = fn() = {
@@ -5174,7 +5385,7 @@ let filePathLeft =
 // design §6: an absolute form's authority is read as written, with
 // userinfo, with an empty host or absent, and its path is placed under a
 // root whatever the scheme and the authority, which are the server's to
-// fit. Written after the code, which read them so already
+// fit.
 let absoluteAuthority =
     Test.Case(name = "an absolute form's authority is read as written, and its path placed alike",
               run = fn() = {
@@ -5212,7 +5423,7 @@ let absoluteAuthority =
 
 // design §6: a `CONNECT` request's authority is read as written too, with
 // userinfo, with an empty host or with no port, which are the server's to
-// fit. Written after the code, which read them so already
+// fit.
 let connectAuthority =
     Test.Case(name = "a CONNECT target's authority is read as written, as an absolute form's is",
               run = fn() = {
@@ -5232,8 +5443,7 @@ let connectAuthority =
                               reference(None, "", Some(443))])
               })
 
-// design §11: written with the code, and `writeBody`'s answer after it,
-// a regression test.
+// design §11
 let writtenAfterClose =
     Test.Case(name = "a write to a connection the far end has closed is the socket's Closed",
               run = fn() = match connection() {
@@ -5255,8 +5465,9 @@ let writtenAfterClose =
                       Test.Failed(Io.errorText(error))
               })
 
-// design §9, §11: written with the code, the version, the body under a
-// chunked head and the framing after it.
+// design §11: what a writer to a socket does not answer as
+// `Protocol(Malformed)` faults as the rendering does: a status, a method, a
+// version, and a body that does not fit its head.
 let writeFaults =
     Test.Case(name = "a write the rendering refuses faults its writer and writes nothing",
               run = fn() = match connection() {
@@ -5288,14 +5499,14 @@ let writeFaults =
                                                         String.toUtf8("{}"),
                                                         1000),
                                        "a head whose Transfer-Encoding names chunked last takes "
-                                           <> "its body in chunks, and one of 2 bytes was given"),
+                                           <> "its body in chunks, and one of size 2 was given"),
                            Test.faults(fn() =
                                            writeResponse(server,
-                                                         answered(sized("1") <> sized("2")),
-                                                         <<>>,
+                                                         answered(sized("1")),
+                                                         String.toUtf8("ab"),
                                                          1000),
-                                       "the head's Content-Length headers name different "
-                                           <> "numbers, 1 and 2")];
+                                       "the head's Content-Length is 1, and a body of size 2 was "
+                                           <> "given")];
                       // the first bytes the client reads are the next write's
                       let response = Response(..answered([]), status = 204);
                       let read =
@@ -5310,42 +5521,67 @@ let writeFaults =
                       Test.Failed(Io.errorText(error))
               })
 
-// design §9, §11: a header's value that holds a carriage return, a line feed
-// or U+0000, text another party may have sent, is a writer's
-// `Protocol(Malformed)`, read before the framing, and nothing is written.
-// Written with the code.
+// design §9, §11: what another party may have sent, a header's value that
+// holds a carriage return, a line feed or U+0000 and headers whose framing a
+// body's reader refuses, is a writer's `Protocol(Malformed)`, and nothing is
+// written. It is found before what faults, here a method, a status, a
+// header's name and a body that does not fit. The headers of a 204 are not
+// read for a framing, and a response whose last coding is not `chunked`,
+// which runs to the close, is written.
 let writtenMalformed =
-    Test.Case(name = "a write of a header value that would break the head is Malformed",
+    Test.Case(name = "a write of headers that would break the message is Malformed",
               run = fn() = match connection() {
                   Right(#(server, client)) -> {
-                      let header = fn(value) = [Header(name = "X", =value)];
+                      let headerOf = fn(value) = [Header(name = "X", =value)];
+                      let chunked = transferCoded(["chunked"]);
+                      let refused =
+                          List.map(["a\r\nSet-Cookie: evil", "a\u{0}b", "a\rb", "a\nb"], headerOf)
+                              <> [sized("abc"),
+                                  sized("1") <> sized("2"),
+                                  chunked <> sized("5"),
+                                  chunked <> chunked,
+                                  transferCoded(["gzip;x=\"a, chunked"])];
+                      let version = Version(major = 1, minor = 0);
+                      let requests =
+                          List.map(refused, asked)
+                              <> [asked(transferCoded(["gzip"])),
+                                  Request(..asked(chunked), =version),
+                                  Request(..asked(sized("abc")), method = ""),
+                                  asked(Header(name = "", value = "a") :: headerOf("a\nb"))];
+                      let responses =
+                          List.map(refused, answered)
+                              <> [Response(..answered(chunked), =version),
+                                  Response(..answered(sized("abc")), status = 99),
+                                  Response(..answered(headerOf("a\nb")), status = 204)];
+                      let body = String.toUtf8("a body that no head here fits");
                       let written =
-                          [writeRequest(server, asked(header("a\r\nSet-Cookie: evil")), <<>>, 1000),
-                           writeRequest(server, asked(header("a\u{0}b")), <<>>, 1000),
-                           writeResponse(server, answered(header("a\rb")), <<>>, 1000),
-                           writeResponse(server, answered(header("a\nb")), <<>>, 1000),
-                           // read before the framing, which it would leave a request's refused
-                           writeRequest(server,
-                                        asked(transferCoded(["gzip\r\nX: chunked"])),
-                                        <<>>,
-                                        1000)];
-                      // the first bytes the client reads are the next write's
-                      let response = Response(..answered([]), status = 204);
-                      let read =
-                          Either.andThen(writeResponse(server, response, <<>>, 1000),
-                                         fn(_) = readResponse(client, <<>>, defaultLimits, 1000));
+                          List.map(requests,
+                                   fn(request) = writeRequest(server, request, body, 1000))
+                              <> List.map(responses,
+                                          fn(response) =
+                                              writeResponse(server, response, body, 1000));
+                      // the first bytes the client reads are the next writes'
+                      let noContent = Response(..answered(chunked <> sized("5")), status = 204);
+                      let toClose = answered(transferCoded(["gzip"]));
+                      let read = {
+                          let _ <- writeResponse(server, noContent, <<>>, 1000);
+                          let _ <- writeResponse(server, toClose, body, 1000);
+                          let #(first, carried) <- readResponse(client, <<>>, defaultLimits, 1000);
+                          let #(second, _) <- readResponse(client, carried, defaultLimits, 1000);
+                          Right(#(first, second))
+                      };
                       Tcp.close(client);
                       Tcp.close(server);
                       Test.equal(#(written, read),
-                                 #(List.repeat(Left(Protocol(Malformed)), 5),
-                                   Right(#(response, <<>>))))
+                                 #(List.repeat(Left(Protocol(Malformed)),
+                                               List.size(requests) + List.size(responses)),
+                                   Right(#(noContent, toClose))))
                   }
                 | Left(error) ->
                       Test.Failed(Io.errorText(error))
               })
 
-// design §11: written with the code, and `writeBody`'s answer after it,
-// a regression test.
+// design §11
 let writtenInNoTime =
     Test.Case(name = "a write given no milliseconds is the socket's Timeout, and writes nothing",
               run = fn() = match connection() {
@@ -5365,6 +5601,37 @@ let writtenInNoTime =
                       Test.equal(#(written, read),
                                  #(List.repeat(Left(Socket(Io.Timeout)), 4),
                                    Right(#(response, <<>>))))
+                  }
+                | Left(error) ->
+                      Test.Failed(Io.errorText(error))
+              })
+
+// design §11: each writer's milliseconds bound its wait, so the answer comes
+// once they have passed and not long after. The client reads nothing, and the
+// server's first write is more than the connection takes, so that each write
+// after it waits.
+let writtenInItsTime =
+    Test.Case(name = "a write that waits is the socket's Timeout once its milliseconds have passed",
+              run = fn() = match connection() {
+                  Right(#(server, client)) -> {
+                      let first = writeBody(server, Bytes.repeat(<<97>>, 20000000), 1000);
+                      let timed = fn(write : () -> Either(SocketError, Unit)) = {
+                          let began = Clock.monotonic();
+                          let answer = write();
+                          let elapsed = Clock.monotonic() - began;
+                          #(answer, elapsed >= 100, elapsed < 900)
+                      };
+                      let answers =
+                          List.map([fn() = writeRequest(server, asked([]), <<>>, 100),
+                                    fn() = writeResponse(server, answered([]), <<>>, 100),
+                                    fn() = writeChunk(server, String.toUtf8("a"), 100),
+                                    fn() = writeBody(server, String.toUtf8("a"), 100)],
+                                   timed);
+                      Tcp.close(client);
+                      Tcp.close(server);
+                      Test.equal(#(first, answers),
+                                 #(Right(Unit),
+                                   List.repeat(#(Left(Socket(Io.Timeout)), true, true), 4)))
                   }
                 | Left(error) ->
                       Test.Failed(Io.errorText(error))

@@ -359,3 +359,21 @@ S2 and S16: a size line was made a list of its characters and searched again at 
 C6: `BodyTooLarge` comes once no body that begins as the bytes read do can fit the limit, the last chunk's five bytes counted, so a limit below 5 lets no chunked body in.
 
 A model written from §9 agrees with the new reader on 720,000 bodies, whole and in pieces, and each body that the old reader read and the new one refuses breaks the rule of the line's ending.
+
+## What a writer lets through, and a cookie read by its bytes
+
+*2026-12-27.* S10, C4 and K4: a body longer than its head's `Content-Length` was written whole, and its last bytes were then read as the next message. It now faults, since the program gives both. A shorter one is written, since `writeBody` may write the rest. Principle 1 decided: a head says what follows it.
+
+S13 and C13: a program that forwards a head another party sent faulted where its framing was one a reader refuses. `writeRequest` and `writeResponse` now answer `Protocol(Malformed)`, as they do for a value with a line feed, and write nothing. The renderers still fault, since they have no error to answer. Principle 1 decided, and the user. It sharpens *A head's framing written as it is read*. The price is that a program's own `Transfer-Encoding` in an HTTP/1.0 message is answered so too.
+
+S12: an empty piece given to `chunk` or `writeChunk` still ends the body, since RFC 9112 has a chunk of size 0 be the last. A function of its own for the last chunk was weighed and not made: the pages say what an empty piece does, and their example leaves one out. S11 and D21: a `Content-Length` on a 1xx or a 204 is written as given, though the RFCs forbid it, since a relay passes on what careless servers write. D3 and C14: the writer cannot know a 2xx to a `CONNECT`, and its `Content-Length: 0` there is a known issue.
+
+S14 and C3: `cookies` parted a value by graphemes, so that a combining mark after a `;` hid the cookie after it, which a proxy that reads bytes saw. It now parts bytes, as `elements` does. Over 200,000 generated values the two differ only where a character joins with the separator beside it, and a model written from §7 agrees with the new one in each.
+
+D12, D17 and D25: §6, §7, §11 and §12 are split into one rule to a sentence. §12 says that second 60 is refused and which of the years with two digits is meant, and §6 gives RFC 9112's warning against reading a target corrected, and why `target` does so. `target`, `parseDate` and `elements` answer as before on 200,000 inputs each, and the rules of theirs that no case held have one (C20, C22, C23).
+
+C25 to C27: five pieces of code that no answer needed are gone, and the functions that read the socket are named by verbs. `elements(fields, name)` and `cookies(fields)` keep their word `fields`, since `headers` is the function they call.
+
+IANA's registry of status codes was read again on this day: `reason` gives each of its 60 phrases, and 104 is still registered for a time only.
+
+Ernest dropped ernest-language/ernest#167, a `Bytes.all`: `List.all` over `Bytes.toList` says it in a line, and a loop over a pattern is the fast form. The verdict is agreed, and its line goes. #169 is new: over TLS a reset loses the bytes that came right before it.

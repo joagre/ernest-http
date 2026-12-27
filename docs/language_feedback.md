@@ -10,5 +10,5 @@ What writing Http felt against the five principles of Ernest's report, a line ea
 - **A failed `Test.equal` over a tuple of checks does not say which element differs**: ernest-language/ernest#164.
 - **A part of a `Bytes` keeps the whole in memory, and `Bytes` has no function that copies**: ernest-language/ernest#165.
 - **A bitstring takes no string, so a word in a pattern is written a character at a time**: ernest-language/ernest#166.
-- **`Bytes` has no `all`, so each test of every byte is a recursive function of its own**: ernest-language/ernest#167.
 - **A deadline over several reads is kept by hand at each place that has one**: ernest-language/ernest#168.
+- **Over TLS a reset right after the bytes loses them, where report E.18 says that what had arrived is read first**: ernest-language/ernest#169.

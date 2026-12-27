@@ -15,6 +15,7 @@ The lines stand under headings by what meets them, and a new line goes in its fa
 
 ## Writing
 
+- **A 2xx to a `CONNECT` request is written with `Content-Length: 0`.** RFC 9110, section 8.6 forbids the header there, and the writer cannot know which request a response answers. A program that serves `CONNECT` writes that head by `Tcp.write`.
 - **No writer writes a response whose body runs to the connection's close.** Under headers that carry neither `Content-Length` nor `Transfer-Encoding`, `renderResponse` adds a `Content-Length`. A server streaming a body of unknown length to an HTTP/1.0 request, which RFC 9112, section 6.1 bars from the chunked coding, so has no way to frame it, though `readResponseBody` reads such a body.
 
 ## A checkout's path

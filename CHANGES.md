@@ -7,6 +7,8 @@ Each release's note, newest first, from the first release on. Between releases, 
 **Moving from 0.4.0.** What a program that uses it, or a machine that holds it, changes:
 
 - A program that uses Http needs `ern 0.17.0`, the release Http's `package.conf` names, and changes as the 0.17.0 section of `share/doc/ernest/CHANGES.md` in Ernest's installation says: README, *Installing*.
+- `writeRequest` and `writeResponse` answer `Left(Http.Protocol(Http.Malformed))`, and write nothing, for headers whose framing a body's reader refuses, where they faulted: a program that caught the fault matches the `Left`, §11.
+- A program that writes a body longer than the `Content-Length` it gives beside it faults, where the body was written whole: §11.
 - A program that writes `Http.Limits(...)` gives `headerCount` too, the most headers a head may hold: §3.
 - A directory that root unpacked by hand, with `tar`, from the archive of 0.4.0 or an earlier release can belong to another user, who can change what stands there. `ls -l` in it shows the owner. Remove such a directory, and what root installed from it, and install from this release's archive. `ern unpack` and `ern install` of an archive write files of their own, and what they wrote stands: README, *Installing*.
 
@@ -17,6 +19,9 @@ The other changes, each where it is read:
 - A line of the chunked coding ends in a carriage return and a line feed, and in nothing else. A line feed alone ended one too, and a carriage return was let stand in a chunk's extensions, which another reader may read otherwise. A server on 0.4.0 or an earlier release behind a proxy that reads either otherwise can be sent a request the proxy never saw: §9.
 - A chunk's size line is read in memory that does not grow with it, where a line of 10 MB, within a body's limit of as much, took a program to 1 GB: §9.
 - A chunked body that cannot fit its limit is refused at once, where some waited for the deadline: §9.
+- What follows a `Content-Length`'s bytes is read as the next message, so a program that forwarded a body longer than its head said let the body's sender write a message of its own on the connection. The writers refuse such a body: §11.
+- A program that forwards a head it did not read the body of, as in the answer to a `HEAD`, no longer loses its process to a `Content-Length: 5, 5` that the far end wrote: §11.
+- `cookies` and `cookie` part a `Cookie` header at every `;` and at the first `=`, where a combining mark, or another character that joins with one, hid it. A server on 0.4.0 or an earlier release could see other cookies than a proxy before it: §7.
 - A response's header folded over many lines is read in time that grows with its bytes, where each fold read the header again from its start: §5.
 - The module is Ernest alone. The archive holds no Erlang and no `ebin/`, and a checkout linked under a dependent's `lib/` needs no `make lib`: README, *Building*; §2.
 - Every file of the archive is root's, by number, and writable by its owner alone, where it named the user who made the archive: README, *Installing*.

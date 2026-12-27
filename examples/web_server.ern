@@ -32,6 +32,10 @@
 //   request gets the head a `GET` would, with no body, its `Content-Length`
 //   given among the headers, since the writer would count the empty body
 //   (RFC 9110 §9.3.2).
+// - A request of HTTP/1.1 or later that does not carry exactly one `Host`
+//   header, and an earlier one that carries more than one, is answered 400
+//   (RFC 9112 §3.2). The server does not check what the header holds, nor
+//   that the host it names is one of its own.
 // - The client writes its request by `Http.writeRequest`, reads the
 //   response's head by `Http.readResponse` and its body by
 //   `Http.readResponseBody`, finds the cookie by `Http.header`, and names
@@ -149,7 +153,8 @@ fn sessionStore() : Unit receiving SessionMsg = {
 }
 
 // The most sessions the store holds, which bounds its memory. The next new
-// session begins it anew, so a flood of new visitors resets every count.
+// session begins it anew, so a flood of new visitors resets every count, and
+// one client can send that many in a second or two.
 let mostSessions = 10000
 
 // A visit counted under the id the client sent where the store holds it, and
@@ -200,18 +205,20 @@ fn acceptor(sessions : Address(SessionMsg),
     }
 
 // One process per connection: reads a request, writes a response, closes.
-// It closes whether the client took the response or not.
+// It closes whether the client took the response or not. The response is one
+// visitor's, so no cache may store it (RFC 9111 §5.2.2.5).
 fn handle(sessions : Address(SessionMsg), socket : Address(Tcp.SocketMsg)) : Unit =
     match Http.readRequest(socket, <<>>, Http.defaultLimits, 5000) {
-        Right(#(request, _)) -> {
+        Right(#(request, _)) when hasHost(request) -> {
             let sent = Option.andThen(Http.cookie(request.headers, "sid"), parseSessionId);
             let #(id, visits) = Address.callForever(sessions, fn(reply) = Visit(id = sent, =reply));
             let body = String.toUtf8("Visit number \{visits}");
-            let headers = sessionCookie(id) :: closingHeaders();
+            let noStore = Http.Header(name = "Cache-Control", value = "no-store");
+            let headers = [sessionCookie(id), noStore] <> closingHeaders();
             let _ = respond(socket, request.method, response(200, headers), body);
             closeAfterReading(socket, Clock.monotonic() + 2000)
         }
-      | Left(Http.Protocol(_)) -> {
+      | Right(_) or Left(Http.Protocol(_)) -> {
             let _ = Http.writeResponse(socket, response(400, closingHeaders()), <<>>, 5000);
             closeAfterReading(socket, Clock.monotonic() + 2000)
         }
@@ -266,10 +273,11 @@ fn visits(port : Int) : Either(String, List(String)) = {
 }
 
 // The cookie's name and value, the text of a `Set-Cookie` value up to its
-// first `;`, after which its attributes stand (RFC 6265 §4.1.1).
+// first `;`, after which its attributes stand (RFC 6265 §4.1.1). The `;` is
+// found by bytes, so that no character after it hides it.
 fn cookiePair(setCookie : String) : String =
-    match String.splitOnce(setCookie, ";") {
-        Some(#(pair, _)) -> pair
+    match Bytes.splitOnce(String.toUtf8(setCookie), <<';':utf8>>) {
+        Some(#(pair, _)) -> String.fromUtf8Lossy(pair)
       | None -> setCookie
     }
 
@@ -327,6 +335,17 @@ fn visitLine(response : Http.Response, body : Bytes) : Either(String, String) = 
 // A response of HTTP/1.1, the version the server speaks.
 fn response(status : Int, headers : List(Http.Header)) : Http.Response =
     Http.Response(version = Http.http11, =status, =headers)
+
+// Whether the request carries the `Host` header as RFC 9112 §3.2 has it: once,
+// or, before HTTP/1.1, at most once.
+fn hasHost(request : Http.Request) : Bool = {
+    let Http.Version(=major, =minor) = request.version;
+    match Http.headers(request.headers, "Host") {
+        [_] -> true
+      | [] -> #(major, minor) < #(1, 1)
+      | _ -> false
+    }
+}
 
 // The headers every response carries: the date it is sent, which an origin
 // server with a clock sends (RFC 9110 §6.6.1), and that the server closes

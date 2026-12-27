@@ -98,6 +98,8 @@ RFC 9112, section 3.2 has a server answer such a target with a 400 or a redirect
 
 `cookie(headers, name)` is the first value under the name, compared exactly.
 
+An element, and a cookie's name and value, is a copy of its bytes, so that a kept one holds no memory of the value it stood in.
+
 ## 8. A head read from a socket
 
 `readRequest(socket, carried, limits, ms)` and `readResponse(socket, carried, limits, ms)` read one head from a socket of `Tcp` (report Appendix E.18): `carried` is what an earlier read took past its head, a pipelined request among them, and is read before the socket; `ms` bounds the whole head and not each read, so a client that sends a byte a second meets it. A `Left` is a `SocketError`, the error of every function over a socket: `Protocol(error)`, the parse's, or `Socket(error)`, the socket's, `Socket(Timeout)` when the milliseconds pass and `Socket(Closed)` where the connection closes before the head ends. A head's read answers no `Protocol(BodyTooLarge)`, which a body's read alone finds.
@@ -128,6 +130,10 @@ A line of the chunked coding is a size line, the end of a chunk's bytes or a tra
 
 A chunk's size line is the size in hexadecimal digits of either case, then white space, then a `;` and the extensions; the white space and the extensions may be absent, and both are dropped. A chunk of size 0 is the last, however many digits write it. A size line of any other form, white space before the size among them, and a chunk whose bytes a line's ending does not follow directly are `Protocol(Malformed)`. A trailer is dropped unread but for its ending, whatever its form.
 
+A body is a copy of its bytes, so that a kept one holds no memory of what was read with it.
+
+The body is answered decoded, while the headers say how it came. A program that writes on a message whose body it has read leaves out its `Content-Length` and `Transfer-Encoding` headers, as RFC 9112, section 7.1.3 has a decoder take `chunked` out, and the writer frames the body it is given (§11). Written on under the `Transfer-Encoding` it came with, a body that is not empty faults the writer, and an empty one is a head whose chunks are still to come: whoever reads it takes the connection's next bytes for them. A coding before `chunked` is still in the body, so a program that does not decode it refuses the message.
+
 ## 10. Errors in words
 
 `errorText(error)` is the error in words, which stand after a program's own: `malformed`, `line too long`, `headers too large` and `body too large`, for the four constructors in their order in `Error`. `socketErrorText(error)` is `errorText` of a `Protocol(error)` and `Io.errorText` of a `Socket(error)` (report Appendix E.1).
@@ -153,7 +159,7 @@ A body shorter than its `Content-Length` is written, since `writeBody` may write
 
 A `Content-Length` or a `Transfer-Encoding` among the headers of a 1xx or a 204 is written as given, though RFC 9110, section 8.6 and RFC 9112, section 6.1 forbid both there.
 
-The writer cannot know which request a response answers. A response to a `HEAD` request is given an empty body, and among its headers the `Content-Length` a `GET` would get. A 2xx to a `CONNECT` request is given an empty body, and `Content-Length: 0` is written in it, which RFC 9110, section 8.6 forbids.
+The writer cannot know which request a response answers. A response to a `HEAD` request is given an empty body, and among its headers the `Content-Length` a `GET` would get. A 2xx to a `CONNECT` request is given an empty body, and `Content-Length: 0` is written in it, which RFC 9110, section 8.6 forbids. A body given with a 205 is written, which RFC 9110, section 15.3.6 forbids.
 
 A response's status line carries the phrase `reason(status)` gives, the one IANA's registry of status codes gives the status, RFC 9110's among them, and `""` for a status the registry does not assign, assigns for a time, lists as unused or has made obsolete.
 

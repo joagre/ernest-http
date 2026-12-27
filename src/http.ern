@@ -55,10 +55,18 @@
 //! **A body.** The head's headers frame it: the chunked coding, else
 //! `Content-Length`. Where they carry neither, a request has no body, and a
 //! response's runs to the connection's close, as it does where its last
-//! transfer coding is not chunked. A response of status 1xx, 204 or 304 has
-//! no body, whatever its headers. Nor has a response to a `HEAD` request.
+//! transfer coding is not chunked.
+//!
+//! Transfer codings came with HTTP/1.1, and a `Transfer-Encoding` in a
+//! message of an earlier version is refused. A coding before `chunked`, such
+//! as `gzip`, is left in the body. A line of the chunked coding ends in a
+//! carriage return and a line feed, and not in a line feed alone, as a
+//! head's may.
+//!
+//! A response of status 1xx, 204 or 304 has no body, whatever its headers.
+//! Nor has a response to a `HEAD` request, or a 2xx to a `CONNECT` request.
 //! The reader cannot tell which request a response answers, so a client
-//! that sent `HEAD` reads no body.
+//! that sent either reads no body.
 //!
 //! ## Examples
 //!
@@ -691,15 +699,13 @@ fn beginsEmptyLine(bytes : Bytes) : Bool =
 
 // design §5: a line without the line feed it ends in and a carriage return
 // before it.
-fn withoutEnding(line : Bytes) : Bytes =
-    withoutReturn(Bytes.slice(line, 0, Bytes.size(line) - 1))
-
-// The bytes before a line feed without a carriage return that ends them.
-fn withoutReturn(content : Bytes) : Bytes =
+fn withoutEnding(line : Bytes) : Bytes = {
+    let content = Bytes.slice(line, 0, Bytes.size(line) - 1);
     if Bytes.endsWith(content, <<'\r':utf8>>) then
         Bytes.slice(content, 0, Bytes.size(content) - 1)
     else
         content
+}
 
 // RFC 9110, section 5.6.2: how many bytes at the start are a token's
 // characters, the ASCII letters and digits and ``!#$%&'*+-.^_`|~``.
@@ -825,9 +831,11 @@ fn received(read : (Int) -> Either(Io.Error, Bytes),
 /// framing among them.
 ///
 /// Where `Transfer-Encoding` names `chunked` last, the chunks are decoded,
-/// each chunk's extensions and the trailers after the last chunk dropped.
-/// Where it names another coding last, names `chunked` twice or stands
-/// beside a `Content-Length`, the body is `Protocol(Malformed)` (RFC 9112,
+/// each chunk's extensions and the trailers after the last chunk dropped. A
+/// coding before `chunked`, as in `gzip, chunked`, is left in the body.
+/// Where `Transfer-Encoding` names another coding last, names `chunked`
+/// twice, stands beside a `Content-Length` or stands in a request of a
+/// version below HTTP/1.1, the body is `Protocol(Malformed)` (RFC 9112,
 /// sections 6.1 and 6.3). Otherwise `Content-Length` gives the body's size:
 /// one that is no decimal number, or two that name different numbers, are
 /// `Protocol(Malformed)`. Where the headers carry neither, the request has
@@ -839,16 +847,24 @@ fn received(read : (Int) -> Either(Io.Error, Bytes),
 /// parameter, `chunked;q=1`, is not `chunked`. A `Transfer-Encoding` that
 /// names no coding is read as one whose last coding is not `chunked`. A
 /// `Transfer-Encoding` value in which a quoted string does not end is
+/// `Protocol(Malformed)`.
+///
+/// A chunk's size line, the end of a chunk's bytes and a trailer each end in
+/// a carriage return and a line feed. A line feed alone, which may end a
+/// head's line, and a carriage return anywhere else in the line are
 /// `Protocol(Malformed)`. A chunk's size line is hexadecimal digits, then
 /// spaces and tabs, then the extensions after a `;`. The spaces and tabs
 /// and the extensions may be absent. A size line of another form, white
 /// space before the size among them, is `Protocol(Malformed)`, and so are a
-/// chunk's bytes not followed directly by a line's ending. A trailer is dropped whatever its form.
+/// chunk's bytes not followed directly by a line's ending. A trailer is
+/// dropped, whatever stands before its ending.
 ///
 /// A client whose request carries `Expect: 100-continue` may hold its body
 /// back until the server answers with status 100 (RFC 9110, section
 /// 10.1.1). A server that reads such a body writes a response of status 100
-/// first, or the read waits on the client.
+/// first, or the read waits on the client. It writes one only to a request
+/// of HTTP/1.1 or later, since the RFC has a server ignore the expectation
+/// of an HTTP/1.0 request.
 ///
 /// `carried` is what the head's reader took past the head, and is read
 /// first. The milliseconds bound the whole body and not each read.
@@ -857,13 +873,13 @@ fn received(read : (Int) -> Either(Io.Error, Bytes),
 /// millisecond, it reads nothing from the socket and answers what `carried`
 /// decides, the body or its refusal, and otherwise `Socket(Timeout)`.
 ///
-/// `limit` counts the body's bytes as they come, the chunks' sizes, their
-/// extensions and the trailers among them. A body past it is
-/// `Protocol(BodyTooLarge)`, found as soon as the bytes read cannot fit
-/// it. It is found at once where `Content-Length` exceeds it, or where a
-/// chunk, with its framing and what came before it, would. It answers neither
-/// `Protocol(LineTooLong)` nor `Protocol(HeadersTooLarge)`, which a head's
-/// read alone finds.
+/// `limit` counts the body's bytes as they come, the chunks' size lines, the
+/// ending after each chunk's bytes and the trailers among them. A body past
+/// it is `Protocol(BodyTooLarge)`, found as soon as the bytes read cannot fit
+/// it: at once where `Content-Length` exceeds it, or where a chunk leaves no
+/// room in it for itself and the last chunk after it. The body's read answers
+/// neither `Protocol(LineTooLong)` nor `Protocol(HeadersTooLarge)`, which a
+/// head's read alone finds.
 ///
 /// ### Examples
 ///
@@ -885,7 +901,11 @@ export fn readRequestBody(socket : Address(Tcp.SocketMsg),
                           request : Request,
                           limit : Int,
                           ms : Int) : Either(SocketError, #(Bytes, Bytes)) =
-    readBody(fn(ms) = Tcp.read(socket, ms), carried, request.headers, limit, ms, Client)
+    readBody(fn(ms) = Tcp.read(socket, ms),
+             carried,
+             framing(request.version, request.headers, Client),
+             limit,
+             ms)
 
 /// The body of `response`, which `socket` sends after the bytes `carried`,
 /// read within `ms` milliseconds, and the bytes read after it; at most
@@ -895,15 +915,18 @@ export fn readRequestBody(socket : Address(Tcp.SocketMsg),
 ///
 /// A response of status 1xx, 204 or 304 has no body, whatever its headers:
 /// the answer is an empty body and `carried` as it was, and the socket is
-/// not read. Nor has a response to a `HEAD` request. The reader cannot
-/// tell which request a response answers, so a client that sent `HEAD`
-/// reads no body.
+/// not read. Nor has a response to a `HEAD` request, or a 2xx to a `CONNECT`
+/// request. The reader cannot tell which request a response answers, so a
+/// client that sent either reads no body.
 ///
 /// Where the headers carry neither `Transfer-Encoding` nor `Content-Length`,
 /// or `Transfer-Encoding` names a coding other than `chunked` last, the body
 /// runs to the connection's close, and no bytes come after it (RFC 9112,
-/// section 6.3). A `Transfer-Encoding` value in which a quoted string does
-/// not end is `Protocol(Malformed)`, as in a request.
+/// section 6.3).
+///
+/// A `Transfer-Encoding` value in which a quoted string does not end is
+/// `Protocol(Malformed)`, as in a request, and so is a `Transfer-Encoding`
+/// in a response of a version below HTTP/1.1.
 export fn readResponseBody(socket : Address(Tcp.SocketMsg),
                            carried : Bytes,
                            response : Response,
@@ -912,22 +935,26 @@ export fn readResponseBody(socket : Address(Tcp.SocketMsg),
     if isBodiless(response.status) then
         Right(#(<<>>, carried))
     else
-        readBody(fn(ms) = Tcp.read(socket, ms), carried, response.headers, limit, ms, Server)
+        readBody(fn(ms) = Tcp.read(socket, ms),
+                 carried,
+                 framing(response.version, response.headers, Server),
+                 limit,
+                 ms)
 
-// design §9: the body the headers frame as its sender's, and the bytes
-// after it, read from the carried bytes and then by `read`, which is given
-// the milliseconds left and answers the bytes that come next, `Tcp.read`
-// over a socket.
+// design §9: the body as it is framed, and the bytes after it, read from the
+// carried bytes and then by `read`, which is given the milliseconds left and
+// answers the bytes that come next, `Tcp.read` over a socket. A body whose
+// fewest bytes pass the limit is refused before a read.
 fn readBody(read : (Int) -> Either(Io.Error, Bytes),
             carried : Bytes,
-            headers : List(Header),
+            framed : Either(String, Framing),
             limit : Int,
-            ms : Int,
-            sender : Sender) : Either(SocketError, #(Bytes, Bytes)) = {
+            ms : Int) : Either(SocketError, #(Bytes, Bytes)) = {
     let reading = Reading(=read, =limit, deadline = Clock.monotonic() + ms);
-    match framing(headers, sender) {
+    match framed {
         Right(Chunked) ->
-            chunks(reading, carried, 0, <<>>)
+            // the last chunk and the empty line after it, `0\r\n\r\n`
+            if limit < 5 then Left(Protocol(BodyTooLarge)) else chunks(reading, carried, 2, <<>>)
       | Right(Length(size)) ->
             if size > limit then
                 Left(Protocol(BodyTooLarge))
@@ -953,17 +980,22 @@ type Framing = Chunked | Length(Int) | ToClose
 
 // design §9, RFC 9112, sections 6.1 and 6.3: a transfer coding frames the
 // body, its last coding deciding how, and the field's codings are its
-// `elements`, however many lines carry them; a quoted string that does not
-// end in a line, a `Content-Length` beside it, or `chunked` named twice,
-// frames none that can be read. Every `Content-Length` names one decimal
-// number, the same. Where neither field frames the body, a request has none,
-// and a response's runs to the close. A framing that cannot be read is its
-// cause in words, which a body's reader answers as `Malformed` and a writer
-// faults with (design §11).
-fn framing(fields : List(Header), sender : Sender) : Either(String, Framing) =
+// `elements`, however many lines carry them; one in a version below
+// HTTP/1.1, a quoted string that does not end in a line, a `Content-Length`
+// beside it, or `chunked` named twice, frames none that can be read. Every
+// `Content-Length` names one decimal number, the same. Where neither field
+// frames the body, a request has none, and a response's runs to the close. A
+// framing that cannot be read is its cause in words, which a body's reader
+// answers as `Malformed` and a writer faults with (design §11).
+fn framing(version : Version, fields : List(Header), sender : Sender) : Either(String, Framing) =
     match #(headers(fields, "Transfer-Encoding"), headers(fields, "Content-Length")) {
         #([], lengths) ->
             lengthFraming(lengths, sender)
+      | _ when version.major < 1 || (version.major == 1 && version.minor < 1) -> {
+            let versionName = versionText(version);
+            Left("the head carries Transfer-Encoding under \{versionName}, which has no transfer "
+                     <> "codings")
+        }
       | #(values, []) -> {
             let parts = List.map(values, fn(value) = #(value, partedValue(value)));
             match List.find(parts, fn(#(_, part)) = part.quoteUnended) {
@@ -1025,76 +1057,101 @@ fn decimal(text : String) : Option(Int) =
     else
         None
 
-// RFC 9112, section 7.1: the chunks from the bytes on, each its size in
-// hexadecimal, its extensions after a `;` dropped, its data and an empty
-// line, to the last chunk, of size 0, and the trailers after it, and the
-// bytes after them. `consumed` counts the bytes of the body read so far, and
-// `body` holds the chunks' data.
+// design §9, RFC 9112, section 7.1: the chunks from the bytes on, each its
+// size line, its data and a line's ending, to the last chunk, of size 0, and
+// the trailers after it, and the bytes after them. `body` holds the chunks'
+// data. `consumed` counts the bytes of the body read so far and the 2 of the
+// empty line that will end it, so that a body is refused as soon as what
+// must still come cannot fit. After the data of a chunk that is not the last
+// must come its ending and the last chunk's line, `0\r\n`, 5 bytes.
 fn chunks(reading : Reading,
           bytes : Bytes,
           consumed : Int,
           body : Bytes) : Either(SocketError, #(Bytes, Bytes)) = {
-    let #(sizeLine, afterSize, consumed) <- line(reading, bytes, consumed);
-    let size <- Either.fromOption(chunkSize(sizeLine), Protocol(Malformed));
+    let #(sizeLine, afterSize, consumed) <-
+        line(reading,
+             bytes,
+             consumed,
+             noSize,
+             fn(soFar, byte) = withByte(soFar, byte, reading.limit));
+    let size <- Either.fromOption(sizeLine.size, Protocol(Malformed));
     if size == 0 then
         Either.map(trailers(reading, afterSize, consumed), fn(rest) = #(body, rest))
-    else if consumed + size > reading.limit then
+    else if consumed + size + 5 > reading.limit then
         Left(Protocol(BodyTooLarge))
     else {
         let #(data, afterData) <- firstBytes(reading, afterSize, size);
-        let #(end, rest, consumed) <- line(reading, afterData, consumed + size);
-        if Bytes.isEmpty(end) then
-            chunks(reading, rest, consumed, body <> data)
-        else
-            Left(Protocol(Malformed))
+        let #(_, rest, consumed) <-
+            line(reading, afterData, consumed + size, Unit, fn(_, _) = None);
+        chunks(reading, rest, consumed, body <> data)
     }
 }
 
-// A chunk's size, the hexadecimal digits before any `;` and the spaces and
-// tabs before it.
-fn chunkSize(sizeLine : Bytes) : Option(Int) = {
-    let digits = match Bytes.splitOnce(sizeLine, <<';':utf8>>) {
-        Some(#(before, _)) -> before
-      | None -> sizeLine
-    };
-    let text <- String.fromUtf8(trimmedEnd(digits));
-    if text != "" && List.all(String.toList(text), isHexadecimal) then
-        String.toIntBase(text, 16)
-    else
-        None
-}
+// What the bytes of a size line read so far write: the size, `None` before
+// its first digit, and the part of the line they end in.
+type SizeSoFar = SizeSoFar(size : Option(Int), part : SizePart)
 
-fn isHexadecimal(char : Char) : Bool =
-    Option.isSome(Char.digitValue(char, 16))
+type SizePart = Digits | WhiteSpace | Extensions
+
+let noSize = SizeSoFar(size = None, part = Digits)
+
+// design §9: the size line read so far with a byte more, or `None` for a line
+// of another form. A size past the limit is held as one past it, so that no
+// number grows with its digits.
+fn withByte(soFar : SizeSoFar, byte : Int, limit : Int) : Option(SizeSoFar) =
+    match soFar {
+        SizeSoFar(part = Extensions) ->
+            Some(soFar)
+      | SizeSoFar(size = Some(_)) when isBlank(byte) ->
+            Some(SizeSoFar(..soFar, part = WhiteSpace))
+      | SizeSoFar(size = Some(_)) when byte == 0x3B ->
+            Some(SizeSoFar(..soFar, part = Extensions))
+      | SizeSoFar(=size, part = Digits) -> {
+            let digit <- hexadecimalValue(byte);
+            let size = Int.min(Option.withDefault(size, 0) * 16 + digit, limit + 1);
+            Some(SizeSoFar(..soFar, size = Some(size)))
+        }
+      | _ ->
+            None
+    }
+
+fn hexadecimalValue(byte : Int) : Option(Int) =
+    Option.andThen(Char.fromCodePoint(byte), fn(char) = Char.digitValue(char, 16))
 
 // RFC 9112, section 7.1.2: the trailer lines after the last chunk, dropped,
 // to the empty line that ends the body, and the bytes after it.
 fn trailers(reading : Reading, bytes : Bytes, consumed : Int) : Either(SocketError, Bytes) = {
-    let #(trailer, rest, consumed) <- line(reading, bytes, consumed);
-    if Bytes.isEmpty(trailer) then Right(rest) else trailers(reading, rest, consumed)
+    let #(isEmpty, rest, consumed) <- line(reading, bytes, consumed, true, fn(_, _) = Some(false));
+    if isEmpty then Right(rest) else trailers(reading, rest, consumed)
 }
 
-// The line the bytes begin with, without its line feed and a carriage
-// return before it, the bytes after it, and the body's bytes consumed with
-// it, read on until its line feed comes, within the limit.
+// design §9: a line of the chunked coding, read on until its carriage return
+// and its line feed have come, within the limit: what `step` makes of its
+// bytes before them, `None` for a byte the line may not hold, the bytes after
+// it, and the bytes consumed with it. Each byte is read once, however the
+// bytes come, and the line is not kept.
 fn line(reading : Reading,
         bytes : Bytes,
-        consumed : Int) : Either(SocketError, #(Bytes, Bytes, Int)) =
-    match Bytes.indexOf(bytes, <<'\n':utf8>>) {
-        Some(index) ->
-            if consumed + index + 1 > reading.limit then
+        consumed : Int,
+        acc : a,
+        step : (a, Int) -> Option(a)) : Either(SocketError, #(a, Bytes, Int)) =
+    match bytes {
+        <<'\r':utf8, '\n':utf8, rest:bytes>> ->
+            Right(#(acc, rest, consumed + 2))
+      | <<>> or <<'\r':utf8>> -> {
+            let more <- received(reading.read, bytes, reading.deadline);
+            line(reading, more, consumed, acc, step)
+        }
+      | <<byte, rest:bytes>> when byte != 0x0D && byte != 0x0A ->
+            // the byte and the line's ending
+            if consumed + 3 > reading.limit then
                 Left(Protocol(BodyTooLarge))
-            else {
-                let rest = Bytes.drop(bytes, index + 1);
-                Right(#(withoutReturn(Bytes.slice(bytes, 0, index)), rest, consumed + index + 1))
+            else match step(acc, byte) {
+                Some(acc) -> line(reading, rest, consumed + 1, acc, step)
+              | None -> Left(Protocol(Malformed))
             }
-      | None ->
-            if consumed + Bytes.size(bytes) > reading.limit then
-                Left(Protocol(BodyTooLarge))
-            else {
-                let more <- received(reading.read, bytes, reading.deadline);
-                line(reading, more, consumed)
-            }
+      | _ ->
+            Left(Protocol(Malformed))
     }
 
 // The first `count` bytes and the bytes after them, read on until there are
@@ -1490,6 +1547,9 @@ fn encoded(chars : List(Char)) : List(Char) =
             []
     }
 
+fn isHexadecimal(char : Char) : Bool =
+    Option.isSome(Char.digitValue(char, 16))
+
 // The two hexadecimal digits that percent-encode `%` and each visible ASCII
 // character RFC 3986 writes in no path and no query but `#`, which begins
 // a fragment; `None` for any other.
@@ -1628,10 +1688,11 @@ fn decodedSegments(encoded : List(String), acc : List(String)) : Option(List(Str
 /// The cause of the fault names the header, the version, the status,
 /// `Content-Length` or `Transfer-Encoding`. The framing refused is a
 /// `Content-Length` that is no decimal number, or two that name different
-/// numbers. A `Transfer-Encoding` beside a `Content-Length`, naming
-/// `chunked` twice or holding a quoted string that does not end, is refused
-/// too. The headers of a response of status 1xx, 204 or 304, which has no
-/// body whatever its headers, are not read for the framing.
+/// numbers. A `Transfer-Encoding` beside a `Content-Length`, under a version
+/// below HTTP/1.1, naming `chunked` twice or holding a quoted string that
+/// does not end, is refused too. The headers of a response of status 1xx,
+/// 204 or 304, which has no body whatever its headers, are not read for the
+/// framing.
 ///
 /// ### Examples
 ///
@@ -1649,7 +1710,10 @@ export fn renderResponse(response : Response, body : Bytes) : Bytes = {
     checkVersion(version);
     checkStatus(status);
     List.forEach(headers, checkHeader);
-    if isBodiless(status) then checkBodiless(status, body) else checkFraming(headers, Server, body);
+    if isBodiless(status) then
+        checkBodiless(status, body)
+    else
+        checkFraming(version, headers, Server, body);
     let versionName = versionText(version);
     let phrase = reason(status);
     let statusLine = "\{versionName} \{status} \{phrase}";
@@ -1708,7 +1772,7 @@ export fn renderRequest(request : Request, body : Bytes) : Bytes = {
     checkTarget(target);
     checkVersion(version);
     List.forEach(headers, checkHeader);
-    checkFraming(headers, Client, body);
+    checkFraming(version, headers, Client, body);
     let versionName = versionText(version);
     let requestLine = "\{method} \{target} \{versionName}";
     written(requestLine, if Bytes.isEmpty(body) then headers else withLength(headers, body), body)
@@ -1766,11 +1830,11 @@ fn checkBodiless(status : Int, body : Bytes) : Unit =
     }
 
 // design §9, §11: faults the writer, as a program's own error, where a
-// body's reader would refuse the headers' framing, read as the sender's
-// head, and where a body is given under headers that frame it as chunked,
-// whose body is the chunks written after the head.
-fn checkFraming(headers : List(Header), sender : Sender, body : Bytes) : Unit =
-    match framing(headers, sender) {
+// body's reader would refuse the headers' framing, read as the head of the
+// version and the sender, and where a body is given under headers that frame
+// it as chunked, whose body is the chunks written after the head.
+fn checkFraming(version : Version, headers : List(Header), sender : Sender, body : Bytes) : Unit =
+    match framing(version, headers, sender) {
         Left(cause) ->
             fault(cause)
       | Right(Chunked) when !Bytes.isEmpty(body) -> {
@@ -3574,9 +3638,10 @@ let chunkedBodyFaults =
 // `Protocol(Malformed)` fault their writer, a request's and, where a
 // response's reader refuses them too, a response's, each with its cause; a
 // request whose last coding is not `chunked` faults, and a response's body
-// under such a coding, which runs to the close, is written. The headers of
+// under such a coding, which runs to the close, is written. A
+// `Transfer-Encoding` faults both in a version below HTTP/1.1. The headers of
 // a 204 and a 304, which have no body whatever their headers, are written
-// as given. Written with the code.
+// as given.
 let framingFaults =
     Test.Case(name = "headers whose framing a body's reader refuses fault their writer",
               run = fn() = {
@@ -3593,12 +3658,26 @@ let framingFaults =
                        #(transferCoded(["gzip", "\"chunked"]),
                          "the value of the header Transfer-Encoding, \"\\\"chunked\", holds a "
                              <> "quoted string that does not end")];
+                  let version = Version(major = 1, minor = 0);
+                  let below11 =
+                      "the head carries Transfer-Encoding under HTTP/1.0, which has no transfer "
+                          <> "codings";
                   let faults =
                       List.flatMap(refused,
                                    fn(#(headers, cause)) =
                                        [#(request(headers), cause), #(response(headers), cause)])
                           <> [#(request(transferCoded(["gzip"])),
-                                "the request's Transfer-Encoding does not name chunked last")];
+                                "the request's Transfer-Encoding does not name chunked last"),
+                              #(fn() =
+                                    renderRequest(Request(..asked(transferCoded(["chunked"])),
+                                                          =version),
+                                                  <<>>),
+                                below11),
+                              #(fn() =
+                                    renderResponse(Response(..answered(transferCoded(["gzip"])),
+                                                            =version),
+                                                   <<>>),
+                                below11)];
                   let bodiless =
                       fn(status) = renderResponse(Response(..answered(both), =status), <<>>);
                   Test.equal(#(List.map(faults, fn(#(write, cause)) = Test.faults(write, cause)),
@@ -4254,7 +4333,8 @@ let afterSizedBody =
                                                         0)),
                              Right(Right(#(String.toUtf8(helloBody), String.toUtf8(helloText))))))
 
-// design §9
+// design §9: the chunks' bytes are the body as they come, the `gzip` before
+// `chunked` left in it.
 let chunkedBody =
     Test.Case(name = "a chunked body is decoded, its extensions and its trailers dropped",
               run = fn() = {
@@ -4316,20 +4396,24 @@ let everyBodySplit =
                              #([], []))
               })
 
-// design §9: a regression test, written after the code: a body that comes
-// in pieces, one to each read, is read whole, and the bytes after it are
-// answered: a body of a size, and a chunked one cut inside a chunk's size,
-// inside its extension, inside its bytes, between a chunk's carriage return
-// and its line feed, inside the trailers, and between the empty line's
-// carriage return and its line feed. `everyBodySplit` covers a body split
-// at each of its bytes between the bytes carried and the socket.
+// design §9: a body that comes in pieces, one to each read, is read whole,
+// and the bytes after it are answered: a body of a size, and a chunked one
+// cut inside a chunk's size, inside its extension, inside its bytes, between
+// a chunk's carriage return and its line feed, inside the trailers, and
+// between the empty line's carriage return and its line feed.
+// `everyBodySplit` covers a body split at each of its bytes between the
+// bytes carried and the socket.
 let bodyInPieces =
     Test.Case(name = "a body that comes in pieces, one to each read, is read whole", run = fn() = {
         let readInPieces =
             fn(headers, carried, texts) =
                 paced(texts,
                       fn(read) =
-                          readBody(read, String.toUtf8(carried), headers, 1000, 1000, Client));
+                          readBody(read,
+                                   String.toUtf8(carried),
+                                   framing(http11, headers, Client),
+                                   1000,
+                                   1000));
         Test.equal(#(readInPieces(sized("11"), "hel", ["lo w", "orl", "dGET /"]),
                      readInPieces(transferCoded(["chunked"]),
                                   "1",
@@ -4368,20 +4452,42 @@ let chunksReadBack =
                    Right(Right(#(String.toUtf8(String.join(parts, "")), <<>>))))
     })
 
-// design §9
+// What a body's reader answers of the text alone, the headers a request's in
+// HTTP/1.1: `Socket(Timeout)` where it asks for bytes after them.
+fn bodyOf(headers : List(Header),
+          text : String,
+          limit : Int) : Either(SocketError, #(Bytes, Bytes)) =
+    readBody(fn(_) = Left(Io.Timeout),
+             String.toUtf8(text),
+             framing(http11, headers, Client),
+             limit,
+             1000)
+
+// design §9: a size line, the end of a chunk's bytes, a trailer and the empty
+// line each end in a carriage return and a line feed. A line feed alone is
+// malformed in each, and so is a carriage return before any other byte,
+// refused at that byte. One that ends the bytes read waits for the next.
 let chunkedLineFeeds =
-    Test.Case(name = "a chunked body's lines may end in a line feed alone", run = fn() = {
-        let chunked = answered([Header(name = "transfer-encoding", value = "chunked")]);
-        Test.equal(served([],
-                          StaysOpen,
-                          fn(socket) =
-                              readResponseBody(socket,
-                                               String.toUtf8("3\nabc\n0\n\nrest"),
-                                               chunked,
-                                               100,
-                                               0)),
-                   Right(Right(#(String.toUtf8("abc"), String.toUtf8("rest")))))
-    })
+    Test.Case(name = "a chunked body's line that ends in a line feed alone is malformed",
+              run = fn() = {
+                  let malformed =
+                      ["3\nabc\r\n0\r\n\r\n",
+                       "3\r\nabc\n0\r\n\r\n",
+                       "3\r\nabc\r\n0\n\r\n",
+                       "3\r\nabc\r\n0\r\nX: y\n\r\n",
+                       "3\r\nabc\r\n0\r\n\n",
+                       "3\ra",
+                       "3;a\rb",
+                       "3\r\r\n",
+                       "3\r\nabc\ra",
+                       "0\r\nX: y\rz",
+                       "0\r\n\ra"];
+                  let waiting = ["3\r", "3;a\r", "3\r\nabc\r", "0\r\nX: y\r", "0\r\n\r"];
+                  let read = fn(text) = bodyOf(transferCoded(["chunked"]), text, 1000);
+                  Test.equal(#(List.map(malformed, read), List.map(waiting, read)),
+                             #(List.repeat(Left(Protocol(Malformed)), List.size(malformed)),
+                               List.repeat(Left(Socket(Io.Timeout)), List.size(waiting))))
+              })
 
 // design §9
 let codingsListed =
@@ -4404,16 +4510,46 @@ let codingsListed =
                                                3)))
               })
 
-// The bodies `headers` frame in a request and in a response, each read from
-// the carried bytes of one chunk, `a`, and `rest` after it, with no time to
-// read the socket.
+// The bodies `headers` frame in a request and in a response of the version,
+// each read from the carried bytes of one chunk, `a`, and `rest` after it,
+// with no time to read the socket.
 fn framedBodies(socket : Address(Tcp.SocketMsg),
+                version : Version,
                 headers : List(Header))
     : #(Either(SocketError, #(Bytes, Bytes)), Either(SocketError, #(Bytes, Bytes))) = {
     let carried = String.toUtf8("1\r\na\r\n0\r\n\r\nrest");
-    #(readRequestBody(socket, carried, asked(headers), 100, 0),
-      readResponseBody(socket, carried, answered(headers), 100, 0))
+    #(readRequestBody(socket, carried, Request(..asked(headers), =version), 100, 0),
+      readResponseBody(socket, carried, Response(..answered(headers), =version), 100, 0))
 }
+
+// design §9: a `Transfer-Encoding` in a version below HTTP/1.1 is malformed
+// in both readers, a response's of another coding last, which would run to
+// the close, among them; from HTTP/1.1 on it frames the body. A
+// `Content-Length` frames one in every version.
+let codingsBelow11 =
+    Test.Case(name = "a Transfer-Encoding in a version below HTTP/1.1 is malformed", run = fn() = {
+        let malformed = Left(Protocol(Malformed));
+        let decoded = Right(#(String.toUtf8("a"), String.toUtf8("rest")));
+        let one = Right(#(String.toUtf8("1"), String.toUtf8("\r\na\r\n0\r\n\r\nrest")));
+        let version = fn(major, minor) = Version(=major, =minor);
+        Test.equal(served([],
+                          StaysOpen,
+                          fn(socket) =
+                              List.map([#(version(1, 0), transferCoded(["chunked"])),
+                                        #(version(0, 9), transferCoded(["chunked"])),
+                                        #(version(1, 0), transferCoded(["gzip"])),
+                                        #(version(1, 2), transferCoded(["chunked"])),
+                                        #(version(2, 0), transferCoded(["chunked"])),
+                                        #(version(1, 0), sized("1"))],
+                                       fn(#(version, headers)) =
+                                           framedBodies(socket, version, headers))),
+                   Right([#(malformed, malformed),
+                          #(malformed, malformed),
+                          #(malformed, malformed),
+                          #(decoded, decoded),
+                          #(decoded, decoded),
+                          #(one, one)]))
+    })
 
 // design §9
 let codingsQuoted =
@@ -4428,7 +4564,8 @@ let codingsQuoted =
                                                   transferCoded(["gzip;x=\"a,b\", chunked"]),
                                                   transferCoded(["gzip;x=\"a\\\", b\", chunked"]),
                                                   transferCoded(["\"a\\\", chunked"])],
-                                                 fn(headers) = framedBodies(socket, headers))),
+                                                 fn(headers) =
+                                                     framedBodies(socket, http11, headers))),
                              Right([#(malformed, malformed),
                                     #(decoded, decoded),
                                     #(decoded, decoded),
@@ -4445,19 +4582,21 @@ let quoteOpenRefused =
                                     fn(socket) =
                                         List.map([transferCoded(["\"x", "chunked"]),
                                                   transferCoded(["chunked", "\"x"])],
-                                                 fn(headers) = framedBodies(socket, headers))),
+                                                 fn(headers) =
+                                                     framedBodies(socket, http11, headers))),
                              Right(List.repeat(#(malformed, malformed), 2)))
               })
 
-// design §9
+// design §9: a size line of each form, and a trailer that no header's form
+// fits, dropped unread.
 let chunkSizes =
     Test.Case(name = "a chunk's size line and a trailer are read in each form the coding allows",
               run = fn() = {
                   let chunked = transferCoded(["chunked"]);
                   // a size in lower case, a tab after a size, a size of three zeros, and a
-                  // trailer of no header's form
+                  // trailer with no `:` that holds U+0000
                   let chunks =
-                      "a\r\n0123456789\r\n5\t\r\nhello\r\n000\r\nno header here\r\n\r\nrest";
+                      "a\r\n0123456789\r\n5\t\r\nhello\r\n000\r\nno \u{0} header\r\n\r\nrest";
                   Test.equal(served([],
                                     StaysOpen,
                                     fn(socket) =
@@ -4468,6 +4607,28 @@ let chunkSizes =
                                                         0)),
                              Right(Right(#(String.toUtf8("0123456789hello"),
                                            String.toUtf8("rest")))))
+              })
+
+// design §9: a size is judged once its line has come, however many digits
+// write it: zeros before it are dropped, one past the limit is too large, a
+// line of another form is malformed, and one under way is read on.
+let longSizes =
+    Test.Case(name = "a chunk's size of any count of digits is read, too large or malformed",
+              run = fn() = {
+                  let many = fn(digit) = String.repeat(digit, 300);
+                  let lines =
+                      [many("0") <> "5\r\nhello\r\n0\r\n\r\nrest",
+                       many("f") <> "\r\n",
+                       "1" <> many("0") <> "\r\n",
+                       many("f") <> "g\r\n",
+                       many("f")];
+                  Test.equal(List.map(lines,
+                                      fn(text) = bodyOf(transferCoded(["chunked"]), text, 1000)),
+                             [Right(#(String.toUtf8("hello"), String.toUtf8("rest"))),
+                              Left(Protocol(BodyTooLarge)),
+                              Left(Protocol(BodyTooLarge)),
+                              Left(Protocol(Malformed)),
+                              Left(Socket(Io.Timeout))])
               })
 
 // design §9
@@ -4566,6 +4727,63 @@ let bodyTooLarge =
                      Right(Left(Protocol(BodyTooLarge)))))
     })
 
+// design §9: the limit counts each byte of a body as it comes, each line's
+// ending and each chunk's among them. A body of a size, one that runs to the
+// close and a chunked one are each read under a limit of exactly their
+// bytes, and refused under one of a byte less.
+let limitExact =
+    Test.Case(name = "a body of exactly the limit is read, and one of a byte more is refused",
+              run = fn() = {
+                  let chunked = transferCoded(["chunked"]);
+                  let bodies =
+                      [#(sized("5"), "hello"),
+                       #([], "hello"),
+                       #(chunked, "5\r\nhello\r\n0\r\n\r\n"),
+                       #(chunked, "5;a=b\r\nhello\r\n0\r\n\r\n"),
+                       #(chunked, "3\r\nhel\r\n2 \r\nlo\r\n000;c\r\n\r\n"),
+                       #(chunked, "5\r\nhello\r\n0\r\nX: y\r\nT\r\n\r\n")];
+                  // each under its size and `spare` bytes more
+                  let read = fn(spare) = List.map(bodies, fn(#(headers, text)) = {
+                      let bytes = String.toUtf8(text);
+                      readBody(fn(_) = Left(Io.Closed),
+                               bytes,
+                               framing(http11, headers, Server),
+                               Bytes.size(bytes) + spare,
+                               1000)
+                  });
+                  Test.equal(#(read(0), read(-1)),
+                             #(List.repeat(Right(#(String.toUtf8("hello"), <<>>)),
+                                           List.size(bodies)),
+                               List.repeat(Left(Protocol(BodyTooLarge)), List.size(bodies))))
+              })
+
+// design §9: a chunked body is refused as soon as the bytes read cannot fit
+// the limit. Beside the bytes read stands the size of the shortest body that
+// begins with them, the endings, the last chunk and its empty line counted.
+// A limit a byte below that size refuses them though no more come, and a
+// limit of that size reads on.
+let limitAtOnce =
+    Test.Case(name = "a chunked body that cannot fit the limit is refused before its bytes come",
+              run = fn() = {
+                  let begun =
+                      [#("", 5),
+                       #("0\r\n", 5),
+                       #("0;a", 7),
+                       #("1;aaa", 9),
+                       #("0\r\nX", 8),
+                       #("7\r\n", 17),
+                       #("1\r\na\r\n", 11),
+                       #("1\r\na\r\n7\r\n", 23)];
+                  let read =
+                      fn(spare) =
+                          List.map(begun,
+                                   fn(#(text, size)) =
+                                       bodyOf(transferCoded(["chunked"]), text, size + spare));
+                  Test.equal(#(read(-1), read(0)),
+                             #(List.repeat(Left(Protocol(BodyTooLarge)), List.size(begun)),
+                               List.repeat(Left(Socket(Io.Timeout)), List.size(begun))))
+              })
+
 // design §8: a head's read leaves the body to a body's read, so a head
 // whose framing names a body past any limit, with bytes after it past the
 // head's limits, is read.
@@ -4631,12 +4849,17 @@ let malformedBody =
              #(transferCoded(["\u{A0}chunked"]), ""),
              #(transferCoded(["chun\u{212A}ed"]), ""),
              #(chunked, "xyz\r\n"),
+             #(chunked, "-1\r\n"),
+             #(chunked, "+1\r\na\r\n"),
+             #(chunked, "0x1\r\na\r\n"),
+             #(chunked, "1 1\r\na\r\n"),
+             #(chunked, ";a\r\n"),
              #(chunked, " 5\r\nhello\r\n"),
              #(chunked, "1\u{A0}\r\na\r\n"),
              #(chunked, "1\u{B}\r\na\r\n"),
              #(chunked, "1\r\r\na\r\n"),
              #(chunked, "\r\n"),
-             #(chunked, "1\r\nab\r\n")];
+             #(chunked, "1\r\nab")];
         Test.equal(served([],
                           StaysOpen,
                           fn(socket) =
@@ -4647,7 +4870,7 @@ let malformedBody =
                                                            asked(headers),
                                                            100,
                                                            0))),
-                   Right(List.repeat(Left(Protocol(Malformed)), 18)))
+                   Right(List.repeat(Left(Protocol(Malformed)), List.size(cases))))
     })
 
 // design §9, RFC 9112, section 6.1: a regression test: the chunked coding
@@ -4707,58 +4930,53 @@ let sameLengthTwice =
                                                         0)),
                              Right(Right(#(String.toUtf8("ab"), String.toUtf8("c"))))))
 
-// design §9
+// design §9: a body of a size and a chunked one the close cuts short are the
+// socket's `Closed`. Under a client that sends no more, a body of a size and
+// one that runs to the close are its `Timeout`, once the milliseconds have
+// passed and long before they could pass again.
 let bodyCut =
     Test.Case(name = "a body that the close or the milliseconds cut short is the socket's error",
               run = fn() = {
                   let chunked = transferCoded(["chunked"]);
-                  Test.equal(#(served(["abc"],
-                                      Closes,
-                                      fn(socket) =
-                                          readRequestBody(socket,
-                                                          <<>>,
-                                                          asked(sized("10")),
-                                                          100,
-                                                          1000)),
-                               served(["5\r\nab"],
-                                      Closes,
-                                      fn(socket) =
-                                          readResponseBody(socket,
-                                                           <<>>,
-                                                           answered(chunked),
-                                                           100,
-                                                           1000)),
-                               served(["1\r\na\r\n0\r\nX: y\r\n"],
-                                      Closes,
-                                      fn(socket) =
-                                          readRequestBody(socket, <<>>, asked(chunked), 100, 1000)),
-                               served(["abc"],
-                                      StaysOpen,
-                                      fn(socket) =
-                                          readRequestBody(socket,
-                                                          <<>>,
-                                                          asked(sized("10")),
-                                                          100,
-                                                          100))),
-                             #(Right(Left(Socket(Io.Closed))),
-                               Right(Left(Socket(Io.Closed))),
-                               Right(Left(Socket(Io.Closed))),
-                               Right(Left(Socket(Io.Timeout)))))
+                  let closed =
+                      [served(["abc"],
+                              Closes,
+                              fn(socket) =
+                                  readRequestBody(socket, <<>>, asked(sized("10")), 100, 1000)),
+                       served(["5\r\nab"],
+                              Closes,
+                              fn(socket) =
+                                  readResponseBody(socket, <<>>, answered(chunked), 100, 1000)),
+                       served(["1\r\na\r\n0\r\nX: y\r\n"],
+                              Closes,
+                              fn(socket) =
+                                  readRequestBody(socket, <<>>, asked(chunked), 100, 1000))];
+                  let timedOut = served(["abc"], StaysOpen, fn(socket) = {
+                      let began = Clock.monotonic();
+                      let answers =
+                          [readRequestBody(socket, <<>>, asked(sized("10")), 100, 100),
+                           readResponseBody(socket, <<>>, answered([]), 100, 100)];
+                      #(answers, Clock.monotonic() - began < 1500)
+                  });
+                  Test.equal(#(closed, timedOut),
+                             #(List.repeat(Right(Left(Socket(Io.Closed))), 3),
+                               Right(#(List.repeat(Left(Socket(Io.Timeout)), 2), true))))
               })
 
-// design §9
+// design §9: the milliseconds bound the whole body, so the answer comes once
+// they have passed and long before they could pass again for each byte.
 let endlessBody =
     Test.Case(name = "a body that never ends meets the milliseconds, though bytes keep coming",
               run = fn() = {
                   let large = 100000000;
-                  Test.equal(trickled("",
-                                      fn(socket) =
-                                          readRequestBody(socket,
-                                                          <<>>,
-                                                          asked(sized(Int.toString(large))),
-                                                          large,
-                                                          200)),
-                             Right(Left(Socket(Io.Timeout))))
+                  let request = asked(sized(Int.toString(large)));
+                  let timedOut = trickled("", fn(socket) = {
+                      let began = Clock.monotonic();
+                      let answer = readRequestBody(socket, <<>>, request, large, 200);
+                      let elapsed = Clock.monotonic() - began;
+                      #(answer, elapsed >= 200, elapsed < 1500)
+                  });
+                  Test.equal(timedOut, Right(#(Left(Socket(Io.Timeout)), true, true)))
               })
 
 // What `write` answers on one end of a connection, and what `read` answers

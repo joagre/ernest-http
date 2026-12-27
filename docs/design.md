@@ -100,13 +100,27 @@ A `Left` of a head's read or a body's (§9) answers none of the bytes the read t
 
 ## 9. A body read from a socket
 
-`readRequestBody(socket, carried, request, limit, ms)` and `readResponseBody(socket, carried, response, limit, ms)` read the body the head's headers frame and answer it with the bytes after it: `Transfer-Encoding: chunked` decoded, its chunks' extensions and its trailers dropped, else `Content-Length` bytes; where neither frames one a request has no body, and a response's runs to the connection's close (RFC 9112). A response of status 1xx, 204 or 304 has no body, whatever its headers; one to a `HEAD` request has none either, which the reader cannot know, so a client that sent `HEAD` reads none.
+`readRequestBody(socket, carried, request, limit, ms)` and `readResponseBody(socket, carried, response, limit, ms)` read the body the head's headers frame and answer it with the bytes after it: `Transfer-Encoding: chunked` decoded, its chunks' extensions and its trailers dropped, else `Content-Length` bytes. A coding before `chunked` is left in the body. Where neither frames one a request has no body, and a response's runs to the connection's close (RFC 9112).
 
-`ms` bounds the whole body. `limit` counts the body's bytes as they come, the chunked coding's framing among them: a body past it is `Protocol(BodyTooLarge)`, found as soon as the bytes read cannot fit it, and at once for a `Content-Length` past it or a chunk that would pass it with its framing. A `Content-Length` that is no decimal number or two that name different numbers, and a `Transfer-Encoding` beside a `Content-Length` or naming `chunked` twice, are `Protocol(Malformed)`; a response whose last transfer coding is not `chunked` runs to the connection's close, as RFC 9112 has a client read it, and such a request is `Protocol(Malformed)`. Where the connection closes before a body of a size or a chunked body ends, the answer is `Socket(Closed)`. A body's read answers neither `Protocol(LineTooLong)` nor `Protocol(HeadersTooLarge)`.
+A response of status 1xx, 204 or 304 has no body, whatever its headers. One to a `HEAD` request has none either, nor has a 2xx to a `CONNECT` request. The reader cannot know which request a response answers, so a client that sent either reads no body.
 
-The codings of a body's framing are the elements of the head's `Transfer-Encoding` headers, as `elements` reads them. A `Transfer-Encoding` value in which a quoted string does not end is `Protocol(Malformed)`, in a request and in a response. A coding is compared in any case of the letters `A` to `Z`. A coding written with a parameter, `chunked;q=1`, is not `chunked`, and a `Transfer-Encoding` that names no coding is read as one whose last coding is not `chunked`.
+`ms` bounds the whole body. `limit` counts the body's bytes as they come, the chunked coding's framing among them, each line's ending and each chunk's. A body past it is `Protocol(BodyTooLarge)`, found as soon as the bytes read cannot fit it: at once for a `Content-Length` past it, or for a chunk that leaves no room for itself and the last chunk after it. A chunk's size is judged once its size line has come. A byte both past the limit and malformed is past the limit. Where the connection closes before a body of a size or a chunked body ends, the answer is `Socket(Closed)`. A body's read answers neither `Protocol(LineTooLong)` nor `Protocol(HeadersTooLarge)`.
 
-A line of the chunked coding ends as a head's does, in a line feed with or without a carriage return before it. A chunk's size line is the size in hexadecimal digits of either case, then white space, then a `;` and the extensions; the white space and the extensions may be absent, and both are dropped. A chunk of size 0 is the last, however many digits write it. A size line of any other form, white space before the size among them, and a chunk whose bytes a line's ending does not follow directly are `Protocol(Malformed)`. A trailer is dropped unread, whatever its form.
+These headers frame no body that can be read, and are `Protocol(Malformed)`:
+
+- a `Transfer-Encoding` in a message of a version below HTTP/1.1, which has no transfer codings;
+- a `Transfer-Encoding` beside a `Content-Length`;
+- a `Content-Length` that is no decimal number, or two that name different numbers;
+- a `Transfer-Encoding` that names `chunked` twice, or a value of it in which a quoted string does not end;
+- in a request, a `Transfer-Encoding` whose last coding is not `chunked`. Such a response runs to the connection's close, as RFC 9112 has a client read it.
+
+RFC 9112, section 6.1 has a recipient take a `Transfer-Encoding` below HTTP/1.1 as faulty framing and close the connection after the message; the reader refuses the message instead, so that no program goes on reading.
+
+The codings of a body's framing are the elements of the head's `Transfer-Encoding` headers, as `elements` reads them. A coding is compared in any case of the letters `A` to `Z`. A coding written with a parameter, `chunked;q=1`, is not `chunked`, and a `Transfer-Encoding` that names no coding is read as one whose last coding is not `chunked`.
+
+A line of the chunked coding is a size line, the end of a chunk's bytes or a trailer. It ends in a carriage return and a line feed, as RFC 9112, section 7.1 writes it, and not in a line feed alone, as a head's may. A carriage return or a line feed anywhere else in it is `Protocol(Malformed)`.
+
+A chunk's size line is the size in hexadecimal digits of either case, then white space, then a `;` and the extensions; the white space and the extensions may be absent, and both are dropped. A chunk of size 0 is the last, however many digits write it. A size line of any other form, white space before the size among them, and a chunk whose bytes a line's ending does not follow directly are `Protocol(Malformed)`. A trailer is dropped unread but for its ending, whatever its form.
 
 ## 10. Errors in words
 

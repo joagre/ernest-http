@@ -347,3 +347,15 @@ D1 and C10: the host held a header line until the byte after it came, so a respo
 Over 800,000 mutated heads, whole and in pieces, the two readers differ in one way. A malformed header line in a response is refused once it has come, where the old reader waited for the byte after it. A model written from §5 alone agrees with the new reader in each.
 
 Reading the build back found that a value of more than 64 bytes keeps the bytes it was read with, in the old reader as in the new: 2,000 cookies' values, each read with 500,000 bytes, held 1 GB. Ernest's library has no function that promises a copy, so it is a line of `known_issues.md`.
+
+## A body's framing that two readers take two ways
+
+*2026-12-27.* S5, C2, D15 and K7: both body readers decoded a `Transfer-Encoding` in an HTTP/1.0 message, which has no transfer codings. RFC 9112, section 6.1 has a recipient take it as faulty framing and close the connection after the message, which no answer of the reader told a program to do. It is now `Malformed`, and the writers refuse the head. Principle 3 decided: the reader says what it met. The user decided it.
+
+S3, C9 and D16: a line feed alone ended a line of the chunked coding, and a carriage return could stand in a chunk's extensions. Two recipients that part such bytes differently disagree on where the next message begins, which is how a request is hidden from a proxy. Each line now ends in a carriage return and a line feed and holds neither elsewhere. A head's line keeps its line feed alone, which RFC 9112, section 2.2 lets a recipient take; section 7.1 has no such word for a chunk. Principle 1 decided, and the user. It reverses the design's sentence that a chunked line ends as a head's does.
+
+S2 and S16: a size line was made a list of its characters and searched again at each read, and a line of 10 MB took a program to 1 GB. A line is now read a byte at a time and not kept, and a size past the limit is held as one past it. The same line peaks at 128 MB, and 1 MB in chunks of one byte takes 0.3 seconds where it took 1.1. The price is an extension of 10 MB that comes in one piece, 135 milliseconds where the host's search took one.
+
+C6: `BodyTooLarge` comes once no body that begins as the bytes read do can fit the limit, the last chunk's five bytes counted, so a limit below 5 lets no chunked body in.
+
+A model written from §9 agrees with the new reader on 720,000 bodies, whole and in pieces, and each body that the old reader read and the new one refuses breaks the rule of the line's ending.

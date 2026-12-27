@@ -13,6 +13,10 @@ Each release's note, newest first, from the first release on. Between releases, 
 The other changes, each where it is read:
 
 - A head of more than 100 headers is `HeadersTooLarge` under `defaultLimits`, where only their bytes were limited. A header takes memory beside its bytes, so a far end that opened some hundred connections, and sent each 21,800 headers of 3 bytes, could end a program for want of memory. A server or a client on 0.4.0 or an earlier release is open to it: §5.
+- A body whose head carries `Transfer-Encoding` in a version below HTTP/1.1 is `Protocol(Malformed)`, and a writer refuses such a head. It was decoded, where another reader of the same bytes may take them for a body without framing and so begin the next message elsewhere: §9.
+- A line of the chunked coding ends in a carriage return and a line feed, and in nothing else. A line feed alone ended one too, and a carriage return was let stand in a chunk's extensions, which another reader may read otherwise. A server on 0.4.0 or an earlier release behind a proxy that reads either otherwise can be sent a request the proxy never saw: §9.
+- A chunk's size line is read in memory that does not grow with it, where a line of 10 MB, within a body's limit of as much, took a program to 1 GB: §9.
+- A chunked body that cannot fit its limit is refused at once, where some waited for the deadline: §9.
 - A response's header folded over many lines is read in time that grows with its bytes, where each fold read the header again from its start: §5.
 - The module is Ernest alone. The archive holds no Erlang and no `ebin/`, and a checkout linked under a dependent's `lib/` needs no `make lib`: README, *Building*; §2.
 - Every file of the archive is root's, by number, and writable by its owner alone, where it named the user who made the archive: README, *Installing*.

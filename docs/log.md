@@ -431,3 +431,5 @@ K4 asked whether four sentences that the page gained are changes: a folded heade
 K5 to K17 are mended in place, K10 among them: the note named four parts of `web_server.ern` to take, which do not compile alone. K18 was not made: a run by hand writes its file where its command names it, and `build/` stands in no directory a file is copied to.
 
 K14 and K20: a client that waits for the example server to close first waits its two seconds. The comment says so, and the cause is Ernest's, a socket that cannot end its sending side alone: ernest-language/ernest#170. K19 is ernest-language/ernest#159, filed before.
+
+A second round read only what the first round's fixes wrote, `4e7e7c9` to `add6b8a`, and found nothing they claim false. K1: the note and §9 gave the rule of a message written on without its exception, the empty body of a request, which the page had. K2: the note named two parts of `fetch.ern` to take, and the `fetch` that calls them goes with them. Both are mended, and the session read them back.

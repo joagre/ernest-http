@@ -441,3 +441,11 @@ A second round read only what the first round's fixes wrote, `4e7e7c9` to `add6b
 v0.17.2 answers ernest-language/ernest-template#71, from ernest-httpd. The Makefile, its variables kept, and `docs/build.md` come whole. A library's `make install` and `make uninstall` now refuse a `DESTDIR` as they refuse a `PREFIX`. They passed over one without a word, so a packager who staged Http changed the installation of the `ern` that runs. Tried here with a stand-in for `ern` that records its calls, each target refuses before `ern` is called, and an empty `DESTDIR` is none given.
 
 The template's known issue on a checkout's path now names `DESTDIR` beside `PREFIX`. Http's line leaves that sentence out, since it takes neither. The refusal is a line of `CHANGES.md`, and it waits for the next release. No principle decided it: the template's files come whole.
+
+## The template's v0.17.3
+
+*2026-12-28.* The repository takes `ernest-template`'s v0.17.3, which answers ernest-language/ernest-template#72 and #73. The Makefile, its variables kept, and `docs/build.md` come whole. Where no `ern` can be run, each target that needs one now names the release `package.conf` names, where Ernest is found, and `ERN=`. `make` ended in `make: ern: No such file or directory`, which a first user without Ernest meets at once. Each such target was run here with no `ern` on `PATH`, and `make build` with an `ERN` that names no program, and each says it.
+
+The known issue on `make format` under an `ern` before 0.16.0 said that it does not stop, which was wrong: such an `ern` ends with an error where it cannot read a module, as *The template's v0.16.2* has it. `ern 0.15.0` was run on such a module, and exits 1. The line is the template's again.
+
+The README does not change. Its sentence on git names `make format` since the full review, and its row of `make test` stands, since `ERL_DEPS` is empty and a dependent is only built. The new line of `make` is in `CHANGES.md`. No principle decided it: the template's files come whole.

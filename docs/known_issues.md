@@ -23,4 +23,4 @@ The lines stand under headings by what meets them, and a new line goes in its fa
 
 ## A run by hand
 
-- **`make format` under an `ern` before 0.16.0 does not stop, and may lay the modules out in that `ern`'s own layout.** Where the two layouts differ, `make test` under the release `package.conf` names refuses the modules, with the command that lays them out again.
+- **`make format` under an `ern` before 0.16.0 is not refused, and may lay the modules out in that `ern`'s own layout.** Such an `ern` lays out each module it can read, and ends with an error where it cannot read one. Where the two layouts differ, `make test` under the release `package.conf` names refuses the modules, with the command that lays them out again.

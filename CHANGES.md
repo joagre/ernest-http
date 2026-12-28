@@ -2,6 +2,8 @@
 
 Each release's note, newest first, from the first release on. Between releases, the first section says what the next release will change. A `§` after a change is the section of `docs/design.md` that states it. In the repository, `docs/release.md` says what a section holds and when it is written.
 
+## 0.5.1, unreleased
+
 ## 0.5.0, 2026-12-28
 
 Http brought to Ernest 0.17.0, after a review of the whole repository. A head is now read in Ernest alone, and a body whose framing two readers could take two ways is refused. Several of the changes close what a far end could use against a program on 0.4.0 or an earlier release, so a program that faces a network moves to this one.

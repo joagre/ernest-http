@@ -67,8 +67,8 @@
 //     ern build web_server.ern
 //     ern run web_server.erc
 //
-// Either `ern run` with a path after it, `visits.txt`, has it run itself.
-// In a checkout, `make examples` runs it so and writes
+// With a path after it, `visits.txt`, each of the two `ern run` lines has it
+// run itself. In a checkout, `make examples` runs it so and writes
 // build/examples/web_server.txt.
 //
 
@@ -229,7 +229,8 @@ fn handle(sessions : Address(SessionMsg), socket : Address(Tcp.SocketMsg)) : Uni
 // The connection closed once the client has closed its end, or at the
 // deadline. What the client still sends, a body or the rest of a refused
 // request, is read and dropped: a close with bytes unread resets the
-// connection, and the client can lose the response (report Appendix E.18).
+// connection, and the client can lose the response (report Appendix E.18). A
+// client that waits for the server to close first waits to the deadline.
 fn closeAfterReading(socket : Address(Tcp.SocketMsg), deadline : Int) : Unit =
     match Tcp.read(socket, deadline - Clock.monotonic()) {
         Right(_) -> closeAfterReading(socket, deadline)

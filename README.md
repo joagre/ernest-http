@@ -6,7 +6,7 @@ Http is a library for [Ernest](https://ernest-lang.org) of HTTP/1.1's messages a
 
 The module's page stands at [ernest-lang.org/packages/ernest-http/http.html](https://ernest-lang.org/packages/ernest-http/http.html). The page names its release, and `make doc` writes this checkout's under `build/doc/`.
 
-A client's exchange, from [`examples/web_server.ern`](examples/web_server.ern): it writes the request, then reads the response's head and its body. The head's read may take bytes past the head, and the body's read begins with them. The example's server sends no interim response, one of status 1xx. A client of another server reads past them, as `readResponse`'s example on the module's page does.
+A client's exchange, from [`examples/web_server.ern`](examples/web_server.ern): it writes the request, then reads the response's head and its body. The head's read may take bytes past the head, and the body's read begins with them. The example's server sends no interim response, which is one of status 1xx. A client of another server reads past any that comes, as `readResponse`'s example on the module's page does.
 
 ```ernest
 fn exchange(socket : Address(Tcp.SocketMsg),
@@ -26,7 +26,7 @@ fn exchange(socket : Address(Tcp.SocketMsg),
 }
 ```
 
-Begin with the module's page, which `man Ernest.Http` shows once the package is installed and the `bin` of Ernest's installation is on your `PATH`, and the two programs of [`examples/`](examples/). One is a web server with sessions, which a person visits with `curl`, or a client of its own does. The other is a client that fetches a JSON document over HTTPS, or one its own server sends in chunks. This repository was begun from [`ernest-template`](https://github.com/ernest-language/ernest-template).
+Begin with the module's page. `man Ernest.Http` shows it once the package is installed and the `bin` of Ernest's installation is on your `PATH`. Then read the two programs of [`examples/`](examples/). One is a web server with sessions, which a person visits with `curl`, or a client of its own does. The other is a client that fetches a JSON document over HTTPS, or one its own server sends in chunks. This repository was begun from [`ernest-template`](https://github.com/ernest-language/ernest-template).
 
 ## Installing
 
@@ -38,7 +38,7 @@ A program with a `package.conf` does not look there, and names the package in it
 
 1. Put the archive at `lib/http-<version>.tar.gz`, since `ern unpack` downloads nothing.
 2. Name the package among the manifest's `packages`, as below. `sha256` is the first word of the archive's `.sha256`. `ernest` is the least release your own program needs, `0.17.0` or a later one.
-3. Run `ern unpack`, which unpacks the archive under `lib/` (report §11.9), and then `ern build src`.
+3. Run `ern unpack`, which unpacks the archive under `lib/` (report §11.9), then `ern build src`, and `ern run build/<module>.erc` for the module of your `main`.
 
 ```json
 {

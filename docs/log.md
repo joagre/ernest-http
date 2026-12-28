@@ -419,3 +419,15 @@ Over 400,000 random heads, bodies and header values, no answer of the readers, `
 *2026-12-28.* The release's review was the full one: K, C, D and S read `50a877b`, C and S their whole areas. C and S, fresh, then read the diff from there to `f0e7209`, which is the commit their next readings begin from. What the commit after it wrote, each line of it read back by the session, is read by K's round, over the diff from `50a877b` to the release's commit. The known issues were read against the code: each stands, and the ones the builds answered are gone.
 
 The release is a minor, since `Limits` gained a field and the writers refuse what they wrote. No exported name is new, so none takes a `since` (report Appendix E.0).
+
+## The release 0.5.0's round
+
+*2026-12-28.* K read what the review's fixes wrote, `50a877b` to `4e7e7c9`: the README's lines, the module's page, both examples and the release's note. It installed the archive both ways, ran both examples each way that they say, and moved a program by the note. The letters below are this round's.
+
+K2: the page's forwarder left out both framing headers, and the writer gives an empty body no `Content-Length`, so an empty `POST` went on with no length, which RFC 9110, section 8.6 advises against and some servers refuse. The example now gives the body's size where the request came with a body's framing, and the page says so. K1: the note said that 0.4.0's `fetch.ern` read interim responses without an end, and its deadline of ten seconds ended them. K3: the pages say, as §9 does, what a `limit` below 0 refuses and that a status without a body is read under any.
+
+K4 asked whether four sentences that the page gained are changes: a folded header counted whole against `limits.line`, a refusal answered from `carried` alone, white space before a first line, and a chunk's ending counted by `limit`. Each was run on the module of `50a877b`, whose code is 0.4.0's, and answers as now, so the note has no line for them.
+
+K5 to K17 are mended in place, K10 among them: the note named four parts of `web_server.ern` to take, which do not compile alone. K18 was not made: a run by hand writes its file where its command names it, and `build/` stands in no directory a file is copied to.
+
+K14 and K20: a client that waits for the example server to close first waits its two seconds. The comment says so, and the cause is Ernest's, a socket that cannot end its sending side alone: ernest-language/ernest#170. K19 is ernest-language/ernest#159, filed before.

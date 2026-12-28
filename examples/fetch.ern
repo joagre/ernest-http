@@ -73,9 +73,9 @@
 //     ern build fetch.ern
 //     ern run fetch.erc https://httpbin.org/json /etc/ssl/certs/ca-certificates.crt
 //
-// Either `ern run` with a path in place of the two arguments, `shape.txt`, has
-// it run itself. In a checkout, `make examples` runs it so and writes
-// build/examples/fetch.txt.
+// With a path in place of the two arguments, `shape.txt`, each of the two
+// `ern run` lines has it run itself. In a checkout, `make examples` runs it so
+// and writes build/examples/fetch.txt.
 //
 
 type Target =

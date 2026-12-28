@@ -12,3 +12,4 @@ What writing Http felt against the five principles of Ernest's report, a line ea
 - **A bitstring takes no string, so a word in a pattern is written a character at a time**: ernest-language/ernest#166.
 - **A deadline over several reads is kept by hand at each place that has one**: ernest-language/ernest#168.
 - **Over TLS a reset right after the bytes loses them, where report E.18 says that what had arrived is read first**: ernest-language/ernest#169.
+- **A socket cannot end its sending side alone, so a server that reads on before it closes makes its client wait**: ernest-language/ernest#170.

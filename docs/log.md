@@ -433,3 +433,11 @@ K5 to K17 are mended in place, K10 among them: the note named four parts of `web
 K14 and K20: a client that waits for the example server to close first waits its two seconds. The comment says so, and the cause is Ernest's, a socket that cannot end its sending side alone: ernest-language/ernest#170. K19 is ernest-language/ernest#159, filed before.
 
 A second round read only what the first round's fixes wrote, `4e7e7c9` to `add6b8a`, and found nothing they claim false. K1: the note and §9 gave the rule of a message written on without its exception, the empty body of a request, which the page had. K2: the note named two parts of `fetch.ern` to take, and the `fetch` that calls them goes with them. Both are mended, and the session read them back.
+
+## The template's v0.17.1 and v0.17.2
+
+*2026-12-28.* The repository takes `ernest-template`'s v0.17.1 and v0.17.2, in their order. v0.17.1 answers ernest-language/ernest-template#70, from Http's full review, and changes no file that comes whole. The README has its sentence on reporting a security hole since that review.
+
+v0.17.2 answers ernest-language/ernest-template#71, from ernest-httpd. The Makefile, its variables kept, and `docs/build.md` come whole. A library's `make install` and `make uninstall` now refuse a `DESTDIR` as they refuse a `PREFIX`. They passed over one without a word, so a packager who staged Http changed the installation of the `ern` that runs. Tried here with a stand-in for `ern` that records its calls, each target refuses before `ern` is called, and an empty `DESTDIR` is none given.
+
+The template's known issue on a checkout's path now names `DESTDIR` beside `PREFIX`. Http's line leaves that sentence out, since it takes neither. The refusal is a line of `CHANGES.md`, and it waits for the next release. No principle decided it: the template's files come whole.

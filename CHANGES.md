@@ -4,6 +4,8 @@ Each release's note, newest first, from the first release on. Between releases, 
 
 ## 0.5.1, unreleased
 
+- `make install` and `make uninstall` refuse a `DESTDIR`, as they refuse a `PREFIX`, before anything is built. They passed over it without a word, and `ern install` wrote into the installation of the `ern` that runs, or `ern uninstall` took the package out of it: README, *Building*.
+
 ## 0.5.0, 2026-12-28
 
 Http brought to Ernest 0.17.0, after a review of the whole repository. A head is now read in Ernest alone, and a body whose framing two readers could take two ways is refused. Several of the changes close what a far end could use against a program on 0.4.0 or an earlier release, so a program that faces a network moves to this one.

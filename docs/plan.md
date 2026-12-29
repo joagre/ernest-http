@@ -6,7 +6,7 @@ Read *Where we are* first, then the milestones to come, in order; the table of m
 
 ## Where we are
 
-Begun from `ernest-template` at `v0.12.5` and brought to `v0.17.3`, with the library `Http` as Ernest 0.12.0 shipped it, which Ernest 0.13.0 drops; this repository holds it as the package `http`, its design and its tests its own. Its last release is 0.5.0, 2026-12-28, on Ernest 0.17.0, the floor `package.conf` names, whose archive and checksum stand on the repository's releases page for ernest-httpd's manifest to name. No milestone is open.
+Begun from `ernest-template` at `v0.12.5` and brought to `v0.17.3`, with the library `Http` as Ernest 0.12.0 shipped it, which Ernest 0.13.0 drops; this repository holds it as the package `http`, its design and its tests its own. Its last release is 0.5.0, 2026-12-28, on Ernest 0.17.0, the floor `package.conf` names, whose archive and checksum stand on the repository's releases page for ernest-httpd's manifest to name. No milestone is open. The next release waits for Ernest 0.18.0, and the first section of `CHANGES.md` holds what it carries so far.
 
 ## Milestones
 

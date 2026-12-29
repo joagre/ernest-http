@@ -465,3 +465,7 @@ The full review's other private report is published too, GHSA-gc9q-3hqj-x84m: `J
 Three are answered by words where a function was thought of, and each verdict is agreed. #165: E.20 says that a part keeps the whole and that `Bytes.repeat(part, 1)` copies it, which is what `copied` does. #168: the guide's §8.8 shows one deadline over several reads, the form the examples have. #169: E.18 no longer promises over TLS what arrived just before a reset. #163, #166 and #170 stay open, planned for 0.18.0.
 
 The floor stays at 0.17.0, since Http needs nothing of the patch. The holes it closes are in `Fs` and in a second `Tcp.connectTls` to one address with another file of certificates. The module calls `Fs` only in a test, which reads this repository's own source, and never `connectTls`, and `fetch.ern` connects once. `make test` passes on both 0.17.1 and 0.17.2.
+
+## The next release waits for Ernest 0.18.0
+
+*2026-12-29.* What stands unreleased since 0.5.0 is the warning on a body that runs to the close and two changes to `make`. None changes what the module does, so no release is made for them alone, and the next one comes after Ernest 0.18.0. Until then the warning is read in this repository, and in Ernest's advisory GHSA-f9v9-rhgj-4x46. A defect that a user of 0.5.0 meets would change this.

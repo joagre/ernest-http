@@ -57,6 +57,11 @@
 //! response's runs to the connection's close, as it does where its last
 //! transfer coding is not chunked.
 //!
+//! A body that runs to the close may have been cut short, over TLS too: the
+//! reader cannot tell a server that closed from a connection that someone on
+//! the network ended. A program that must have the whole body takes only one
+//! that `Content-Length` or the chunked coding frames.
+//!
 //! Transfer codings came with HTTP/1.1, and a `Transfer-Encoding` in a
 //! message of an earlier version is refused. A coding before `chunked`, such
 //! as `gzip`, is left in the body. A line of the chunked coding ends in a
@@ -946,7 +951,10 @@ export fn readRequestBody(socket : Address(Tcp.SocketMsg),
 /// Where the headers carry neither `Transfer-Encoding` nor `Content-Length`,
 /// or `Transfer-Encoding` names a coding other than `chunked` last, the body
 /// runs to the connection's close, and no bytes come after it (RFC 9112,
-/// section 6.3).
+/// section 6.3). Such a body may have been cut short, over TLS too: the
+/// answer is the same `Right` for a server that closed and for a connection
+/// that someone on the network ended. A body that the headers frame is whole
+/// where the answer is a `Right`.
 ///
 /// A `Transfer-Encoding` value in which a quoted string does not end is
 /// `Protocol(Malformed)`, as in a request, and so is a `Transfer-Encoding`

@@ -449,3 +449,19 @@ The template's known issue on a checkout's path now names `DESTDIR` beside `PREF
 The known issue on `make format` under an `ern` before 0.16.0 said that it does not stop, which was wrong: such an `ern` ends with an error where it cannot read a module, as *The template's v0.16.2* has it. `ern 0.15.0` was run on such a module, and exits 1. The line is the template's again.
 
 The README does not change. Its sentence on git names `make format` since the full review, and its row of `make test` stands, since `ERL_DEPS` is empty and a dependent is only built. The new line of `make` is in `CHANGES.md`. No principle decided it: the template's files come whole.
+
+## A body to the close may be cut short
+
+*2026-12-29.* A response's body that no header frames ends where the connection closes, and whoever can end the connection cuts it. TLS has a closing alert to tell the two apart, and RFC 9112, section 9.8 has a client take such a body as whole only once the alert has come. `Tcp.read` answers `Closed` with the alert and without it, so `readResponseBody` answers a cut body as a whole one. The full review of `50a877b` found it. It went to Ernest as a private report, and 0.5.0 left it unsaid until Ernest answered.
+
+Ernest published the report on this day, GHSA-f9v9-rhgj-4x46, with 0.17.2, which says the limit and does not remove it. §9, the module's page and `readResponseBody` now say it. The promise is made narrower, and no mechanism is added, since the reader has nothing to tell the two by. A client sees in the head whether the body is framed, and can refuse one that is not. What would change this is a `Tcp.read` that tells an end without the alert.
+
+The full review's other private report is published too, GHSA-gc9q-3hqj-x84m: `Json.parse` holds up to about 350 bytes for each byte of its text. The module parses no JSON. `examples/fetch.ern` reads a body of at most 1,000,000 bytes, which bounds what its parse holds at some 350 MB, and it stands.
+
+## Eight lines answered by Ernest 0.17.2
+
+*2026-12-29.* Ernest 0.17.2, a patch, closes ernest-language/ernest#159 to #162, #164, #165, #168 and #169, and the eight lines of `language_feedback.md` go, each answer checked on the installation. #159: the refusal of a package's example gives the two commands that build it. #160: the guide's §9.6 has a paragraph on a package's own examples, and its commands build and run one. #161: E.17 says that a failed `Fs.write` leaves the beginning of the new bytes and nothing of the old. #162: `String.split` is said to find whole graphemes, and `Bytes.split` a protocol's separator. #164: a failed `Test.equal` names the element, `element 4: expected "even", got "odd"`.
+
+Three are answered by words where a function was thought of, and each verdict is agreed. #165: E.20 says that a part keeps the whole and that `Bytes.repeat(part, 1)` copies it, which is what `copied` does. #168: the guide's §8.8 shows one deadline over several reads, the form the examples have. #169: E.18 no longer promises over TLS what arrived just before a reset. #163, #166 and #170 stay open, planned for 0.18.0.
+
+The floor stays at 0.17.0, since Http needs nothing of the patch. The holes it closes are in `Fs` and in a second `Tcp.connectTls` to one address with another file of certificates. The module calls `Fs` only in a test, which reads this repository's own source, and never `connectTls`, and `fetch.ern` connects once. `make test` passes on both 0.17.1 and 0.17.2.

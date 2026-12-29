@@ -4,6 +4,7 @@ Each release's note, newest first, from the first release on. Between releases, 
 
 ## 0.5.1, unreleased
 
+- The pages say that a response's body that runs to the connection's close may have been cut short, over TLS too, and that no reader can tell. This is so on every release, and no page said it. A client that must have the whole body takes only one that `Content-Length` or the chunked coding frames. The cause is Ernest's, GHSA-f9v9-rhgj-4x46: §9, and `readResponseBody`.
 - `make install` and `make uninstall` refuse a `DESTDIR`, as they refuse a `PREFIX`, before anything is built. They passed over it without a word, and `ern install` wrote into the installation of the `ern` that runs, or `ern uninstall` took the package out of it: README, *Building*.
 - Where no `ern` can be run, as where none is on your `PATH`, each target of `make` that needs one says so, with the release it needs, where Ernest is found and `ERN=path/to/ern`. It ended in `make: ern: No such file or directory`: README, *Building*.
 

@@ -557,3 +557,7 @@ Ernest answered the four the same day, in its log's *Four Lines From ernest-http
 ## No bound on one process's memory, carried to Ernest
 
 *2026-12-31.* The security reader of 0.5.0's review found that nothing in Ernest bounds the memory of one process. The line was held until Ernest had published GHSA-gc9q-3hqj-x84m, which touches it. Ernest 1.0.0 has no such bound, and its language guide says that running out of memory ends the whole program. It is ernest-language/ernest#206, with a program whose one process grows and whose other ends with it. Erlang's `max_heap_size`, tried on the same OTP 29, ends the one process alone. Http asks for it since a body's `limit` does not bound the memory that reading it takes (§9).
+
+## The template's v1.0.2
+
+*2026-12-31.* The repository takes `ernest-template`'s v1.0.2, over v1.0.1. Of the files a copy takes whole, only the Makefile changed, in one line. Where no `ern` can be run, `make` now names the range the README names, and no longer says "or later". K found it in the second round of 0.6.0, and it was ernest-language/ernest-template#74. The tag has a copy change nothing in its own files.

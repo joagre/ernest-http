@@ -4,6 +4,8 @@ Each release's note, newest first, from the first release on. Between releases, 
 
 ## 0.6.1, unreleased
 
+- Where no `ern` can be run, `make` names the releases of Ernest that the README names: the one Http's `package.conf` names, or a later one with the same major number. It said "or later", and a release with a higher major number may refuse Http: README, *Building*.
+
 ## 0.6.0, 2026-12-31
 
 Http brought to Ernest 1.0.0. Over TLS, Ernest now tells a connection that was cut from one that was closed, and Http no longer answers a body that was cut as a whole one.

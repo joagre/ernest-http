@@ -43,16 +43,17 @@
 //! **Waiting.** The milliseconds a reader is given bound the whole head, or
 //! the whole body, and not each read from the socket, so that a client that
 //! sends a byte a second meets them. A reader given fewer than 1 millisecond
-//! reads nothing from the socket. It answers what `carried` decides, a whole
-//! head or body or its refusal, and otherwise `Socket(Timeout)`.
+//! reads nothing from the socket. Where `carried` holds the head or the body
+//! whole, or enough of it to refuse, it answers that, and otherwise
+//! `Socket(Timeout)`.
 //!
 //! **After a `Left`.** A reader's `Left`, a `Protocol` or a `Socket`, answers
 //! none of the bytes the read took, so a program reads no more from that
 //! connection. A server may still write its answer, and then closes the
 //! connection. The status for a request refused as `Malformed` is 400, as
-//! `LineTooLong` 414, as `HeadersTooLarge` 431 and as `BodyTooLarge` 413, and
-//! for `Socket(Timeout)` it is 408 (RFC 9110, section 15.5; RFC 6585, section
-//! 5).
+//! `LineTooLong` 414, since what is long is most often the target, as
+//! `HeadersTooLarge` 431 and as `BodyTooLarge` 413, and for `Socket(Timeout)`
+//! it is 408 (RFC 9110, section 15.5; RFC 6585, section 5).
 //!
 //! **A body.** A reader answers a body whole, once its last byte has come, and
 //! holds it in memory until then. The head's headers frame it: the chunked
@@ -304,7 +305,8 @@ export type Parsed(a) =
 /// headers whose framing a body's reader refuses. Every other `Left` of a
 /// write is `Socket`. So in one chain of `<-` a server cannot tell a request
 /// that was refused from a response of its own that was. It maps the errors of
-/// its writes apart, by `Either.mapLeft`.
+/// its reads and of its writes each to an error of its own, by
+/// `Either.mapLeft`.
 ///
 /// ### Examples
 ///
@@ -919,17 +921,19 @@ fn readMore(read : (Int) -> Either(Io.Error, Bytes),
 /// is `Protocol(BodyTooLarge)`, found as soon as the bytes read cannot fit it:
 /// at once where `Content-Length` exceeds it, or where a chunk leaves no room
 /// in it for itself and the last chunk after it. While it reads, the reader
-/// may hold about three times `limit` in memory. A `limit` below 0 refuses
-/// every body, one of no bytes too, and so a request whose headers frame none.
-/// The body's read answers neither `Protocol(LineTooLong)` nor
-/// `Protocol(HeadersTooLarge)`, which a head's read alone finds.
+/// may hold three to four times `limit` in memory. A `limit` below 0 refuses
+/// every request, one without a body too. The body's read answers neither
+/// `Protocol(LineTooLong)` nor `Protocol(HeadersTooLarge)`, which a head's
+/// read alone finds.
 ///
 /// ### Examples
 ///
 /// A server's handler that keeps its connection. It is given the socket and no
 /// bytes, `<<>>`, reads a request and its body, answers the body's size, and
-/// calls itself with the bytes after the body, which the next head's read takes
-/// as `carried`. The loop ends at the first `Left`, as when the client closes:
+/// calls itself with the bytes after the body, which the next head's read
+/// takes as `carried`. The loop ends at the first `Left`, as when the client
+/// closes. A server that heeds `Connection` ends it too after a request that
+/// names `close`, and after one of HTTP/1.0 (RFC 9112, section 9.3):
 ///
 /// ```ernest
 /// fn serve(socket : Address(Tcp.SocketMsg), carried : Bytes) : Either(Http.SocketError, Unit) = {
@@ -1976,11 +1980,11 @@ fn isTokenByte(byte : Int) : Bool =
 /// size of `bytes` in hexadecimal, a carriage return and a line feed, the
 /// bytes, and a carriage return and a line feed.
 ///
-/// Empty bytes write the last chunk and an empty trailer section,
-/// `0\r\n\r\n`, since no other chunk is empty. So an empty piece of a body
-/// ends the body, and a program with a piece that may be empty leaves it
-/// out. A head that names `Transfer-Encoding: chunked` is rendered with an
-/// empty body, and the chunks are written after it.
+/// Empty bytes write the last chunk and an empty trailer section, `0\r\n\r\n`,
+/// since no other chunk is empty. So an empty piece of a body ends the body,
+/// and a program with a piece that may be empty leaves it out. A head that
+/// names `Transfer-Encoding: chunked` is rendered with an empty body, and the
+/// chunks are written after it.
 ///
 /// ### Examples
 ///
@@ -2164,8 +2168,9 @@ export fn writeResponse(socket : Address(Tcp.SocketMsg),
 /// empty body. The writers cannot tell which request a response answers, so a
 /// program writes chunks only in answer to a request of HTTP/1.1 or later (RFC
 /// 9112, section 6.1). In answer to an earlier one, a program that cannot
-/// count its body first writes the head itself by `Tcp.write`, with neither
-/// framing header, then the body, and closes the connection.
+/// count its body first composes the head's bytes itself, with neither framing
+/// header, writes them and then the body by `Tcp.write`, and closes the
+/// connection.
 ///
 /// The milliseconds bound the wait as `writeRequest` says.
 ///

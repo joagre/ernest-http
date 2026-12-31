@@ -287,7 +287,7 @@ fn targetOf(url : String) : Either(String, Target) = {
       | #(Some(_), Some(Uri.Authority(userinfo = Some(_)))) ->
             Left("a URL with user information is refused")
       | _ ->
-            Left("the URL is not an http:// or https:// one with a host")
+            Left("the argument is not an http:// or https:// URL with a host")
     }
 }
 

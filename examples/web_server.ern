@@ -36,6 +36,8 @@
 //   header, and an earlier one that carries more than one, is answered 400
 //   (RFC 9112 §3.2). The server does not check what the header holds, nor
 //   that the host it names is one of its own.
+// - A head that is refused is answered 400, whatever refused it. A server that
+//   tells a client which limit it met answers 414 or 431 (`man Ernest.Http`).
 // - The client writes its request by `Http.writeRequest`, reads the
 //   response's head by `Http.readResponse` and its body by
 //   `Http.readResponseBody`, finds the cookie by `Http.header`, and names
@@ -333,7 +335,7 @@ fn visitLine(response : Http.Response, body : Bytes) : Either(String, String) = 
 fn response(status : Int, headers : List(Http.Header)) : Http.Response =
     Http.Response(version = Http.http11, =status, =headers)
 
-// Whether the request carries as many `Host` headers as RFC 9112 §3.2 has it:
+// Whether the request carries the number of `Host` headers that RFC 9112 §3.2 has:
 // one, or, before HTTP/1.1, at most one. What the header holds is not checked.
 fn hasHost(request : Http.Request) : Bool = {
     let Http.Version(=major, =minor) = request.version;

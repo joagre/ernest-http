@@ -529,3 +529,7 @@ They handed in 43 findings, 14 of them Ernest's. Of the 29 others, ten were buil
 ## The release 0.6.0
 
 *2026-12-31.* The release is a minor, since the floor rose to Ernest 1.0.0 and `readResponseBody` refuses over TLS what it answered. No exported name is new, so none takes a `since` (report Appendix E.0). The known issues were read against the code: each stands, one is new, and the one on `make format` under an old `ern` went with the style of 1.0.0. K's round reads what the review's fixes wrote, from `f7594d0` to the release's commit.
+
+## The release 0.6.0's round
+
+*2026-12-31.* K read what the review's fixes wrote, `f7594d0` to `0744866`: the README's lines, the module's page, both examples and the release's note. It installed the archive both ways, ran the keeping handler with 90,000 requests on one connection, and met `Truncated` everywhere the page names it. Its 17 findings are words, and fifteen are mended. The page gives a status for each refusal, and `web_server.ern` answers 400 for all, which its opening comment now says. A reader may hold three to four times its `limit`, measured, where §9 said about three. The note told a client of 0.5.0 to take one part of `fetch.ern`, and it needs two. The README says that `make install` refuses a `PREFIX` and a `DESTDIR`, which the note cited it for. The last two are Ernest's: the words of `Truncated`, a line of `language_feedback.md`, and a failed handshake's text, decided before.

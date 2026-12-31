@@ -12,7 +12,7 @@ Begun from `ernest-template` at `v0.12.5` and brought to `v1.0.1`, with the libr
 
 1. **Ernest 1.0.0 and the template's v1.0.1**, with a body cut short over TLS answered as an error. Done: the log's *On Ernest 1.0.0* and the entries after it.
 2. **The style of 1.0.0.** Done: the log's *The style of Ernest 1.0.0*.
-3. **The release 0.6.0**, as [`release.md`](release.md) says, to the tag and the archive. The push waits for the check by Ernest's session and then for the user's word. ernest-httpd names this release next.
+3. **The release 0.6.0**, as [`release.md`](release.md) says, to the tag and the archive. Its review is done: the log's *The release 0.6.0's review*. The push waits for the check by Ernest's session and then for the user's word. ernest-httpd names this release next.
 
 ## Milestones
 

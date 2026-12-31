@@ -6,7 +6,7 @@ Http is a library for [Ernest](https://ernest-lang.org) of HTTP/1.1's messages a
 
 The module's page stands at [ernest-lang.org/packages/ernest-http/http.html](https://ernest-lang.org/packages/ernest-http/http.html). The page names its release, and `make doc` writes this checkout's under `build/doc/`.
 
-A client's exchange, from [`examples/web_server.ern`](examples/web_server.ern): it writes the request, then reads the response's head and its body. The head's read may take bytes past the head, and the body's read begins with them. The example's server sends no interim response, which is one of status 1xx. A client of another server reads past any that comes, as `readResponse`'s example on the module's page does.
+A client's exchange, from [`examples/web_server.ern`](examples/web_server.ern): it writes the request, then reads the response's head and its body. The head's read may take bytes past the head, and the body's read begins with them. A server may send interim responses, of status 1xx, before its final one, and the example's server sends none. A client of another server reads past them, as `readResponse`'s example on the module's page does.
 
 ```ernest
 fn exchange(socket : Address(Tcp.SocketMsg),
@@ -88,9 +88,16 @@ In a checkout between releases, `VERSION` names the release the checkout works t
 
 Http loads nothing beyond Ernest's own libraries, so its `package.conf` names no package, and `make lib` finds nothing to unpack.
 
-A dependent can use a checkout in place of the archive. It links the checkout as `lib/http`. Its manifest's entry names `http` at the checkout's `VERSION`, without the `-dev` that one between releases ends in, and needs no `url` and no `sha256`. Only `ern unpack` reads them, and it passes over a package that stands at its entry's version (the guide's §9.6). The dependent's build writes Http's modules into the checkout's `build/`. After the checkout's `make clean`, the dependent's run finds no `Http` until the dependent is built again.
+A dependent can use a checkout in place of the archive. It links the checkout as `lib/http`:
 
-`make examples` runs each program of `examples/` with one argument, the path it writes. That path is `build/examples/<program>.txt`. By hand, once `make examples` has built it, a program runs from the checkout's top as `ern run --load-path build examples/build/<program>.erc` and its arguments. Ernest refuses to build one from within `examples/`, which stands inside the package. With the package installed, a program is copied out of the package first, and is built and run where it then stands, as its opening comment says.
+```
+mkdir -p lib
+ln -s /path/to/ernest-http lib/http
+```
+
+Its manifest's entry is then `{"name": "http", "version": "<version>"}`, the version being the checkout's `VERSION` without a `-dev` at its end. The entry needs no `url` and no `sha256`: `ern unpack` alone reads the two, and it passes over a package that stands at its entry's version (the guide's §9.6). The dependent's build writes Http's modules into the checkout's `build/`. After the checkout's `make clean`, the dependent's run finds no `Http` until the dependent is built again.
+
+`make examples` runs each program of `examples/` with one argument, the path it writes. That path is `build/examples/<program>.txt`. By hand, once `make examples` has built it, a program runs from the checkout's top as `ern run --load-path build examples/build/<program>.erc` and its arguments. Ernest refuses to build one from within `examples/`, which stands inside the package. With the package installed, copy a program from a checkout or an unpacked archive to a directory outside any package, and build and run it there, as its opening comment says.
 
 `make doc` writes the module pages, CommonMark, under `build/doc/`, and the manual pages, roff, under `build/man/`, where `man -M build/man Ernest.Http` shows the module's page. `make clean` also removes each package `ern unpack` wrote beside its archive, and leaves a package linked under `lib/` by hand.
 

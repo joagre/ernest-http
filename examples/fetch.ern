@@ -266,9 +266,10 @@ fn connect(target : Target, caFile : Option(Path)) : Either(String, Address(Tcp.
 // The transport, the host, the port and the path of an `http://` or an
 // `https://` URL, the path with its query, and the `Host` header's value,
 // the host and the port as the URL names them (RFC 9110 §7.2). A URL's
-// scheme is read in any case (RFC 3986 §3.1).
+// scheme is read in any case (RFC 3986 §3.1). A refusal does not write the
+// URL, which may hold a password.
 fn targetOf(url : String) : Either(String, Target) = {
-    let reference <- Either.fromOption(Uri.parse(url), "not a URL: \{Io.show(url)}");
+    let reference <- Either.fromOption(Uri.parse(url), "the argument is not a URL");
     let transport = Option.andThen(reference.scheme, transportOf);
     match #(transport, reference.authority) {
         #(Some(found), Some(Uri.Authority(userinfo = None, =host, =port))) when host != "" -> {
@@ -284,9 +285,9 @@ fn targetOf(url : String) : Either(String, Target) = {
                          path = path <> query))
         }
       | #(Some(_), Some(Uri.Authority(userinfo = Some(_)))) ->
-            Left("a URL with user information is refused: \{url}")
+            Left("a URL with user information is refused")
       | _ ->
-            Left("not an http:// or https:// URL with a host: \{url}")
+            Left("the URL is not an http:// or https:// one with a host")
     }
 }
 
@@ -429,5 +430,6 @@ fn socketErrorText(error : Http.SocketError) : String =
 fn errorText(error : Io.Error) : String =
     match error {
         Io.Closed -> "the connection closed"
+      | Io.Truncated -> "the connection ended without the server's closing alert"
       | _ -> Io.errorText(error)
     }

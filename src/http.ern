@@ -40,29 +40,34 @@
 //! `Content-Length`, so a client gives its own `Host` and a server its own
 //! `Date`.
 //!
-//! **Waiting.** The milliseconds a reader is given bound the whole head, or the
-//! whole body, and not each read from the socket, so that a client that sends a
-//! byte a second meets them. A reader given fewer than 1 millisecond reads
-//! nothing from the socket: it answers from `carried` alone, with the head or
-//! the body that it holds whole or with the refusal of what it holds, and
-//! otherwise with `Socket(Timeout)`.
+//! **Waiting.** The milliseconds a reader is given bound the whole head, or
+//! the whole body, and not each read from the socket, so that a client that
+//! sends a byte a second meets them. A reader given fewer than 1 millisecond
+//! reads nothing from the socket. It answers what `carried` decides, a whole
+//! head or body or its refusal, and otherwise `Socket(Timeout)`.
 //!
-//! **After a `Left`.** A reader's `Left`, of either kind, answers none of
-//! the bytes the read took, so a program reads no more from that
-//! connection. It may still write its answer, and then closes the
-//! connection.
+//! **After a `Left`.** A reader's `Left`, a `Protocol` or a `Socket`, answers
+//! none of the bytes the read took, so a program reads no more from that
+//! connection. A server may still write its answer, and then closes the
+//! connection. The status for a request refused as `Malformed` is 400, as
+//! `LineTooLong` 414, as `HeadersTooLarge` 431 and as `BodyTooLarge` 413, and
+//! for `Socket(Timeout)` it is 408 (RFC 9110, section 15.5; RFC 6585, section
+//! 5).
 //!
-//! **A body.** The head's headers frame it: the chunked coding, else
-//! `Content-Length`. Where they carry neither, a request has no body, and a
-//! response's runs to the connection's close, as it does where its last
-//! transfer coding is not chunked.
+//! **A body.** A reader answers a body whole, once its last byte has come, and
+//! holds it in memory until then. The head's headers frame it: the chunked
+//! coding, else `Content-Length`. Where they carry neither, a request has no
+//! body, and a response's runs to the connection's close, as it does where its
+//! last transfer coding is not chunked.
 //!
 //! A body that runs to the close may have been cut short. Over TLS a server
 //! ends its connection with a closing alert, which nobody on the network can
-//! forge, and a body that ends without it is `Socket(Truncated)`. Over TCP
-//! the reader cannot tell a server that closed from a connection that someone
-//! on the network ended, and a program that must have the whole body takes
-//! only one that `Content-Length` or the chunked coding frames.
+//! forge, and a body that ends without it is `Socket(Truncated)`. Over TCP the
+//! reader cannot tell a server that closed from a connection that someone on
+//! the network ended, and a program that must have the whole body takes only
+//! one that `Content-Length` or the chunked coding frames. A socket that the
+//! program itself ends from another process, as a watchdog does, ends the body
+//! too, over TLS as over TCP, and the answer is what had come.
 //!
 //! Transfer codings came with HTTP/1.1, and a `Transfer-Encoding` in a
 //! message of an earlier version is refused. A coding before `chunked`, such
@@ -70,10 +75,10 @@
 //! carriage return and a line feed, and not in a line feed alone, as a
 //! head's may.
 //!
-//! A response of status 1xx, 204 or 304 has no body, whatever its headers.
-//! Nor has a response to a `HEAD` request, or a 2xx to a `CONNECT` request.
-//! The reader cannot tell which request a response answers, so a client
-//! that sent either reads no body.
+//! A response of status 1xx, 204 or 304 has no body, whatever its headers. Nor
+//! has a response to a `HEAD` request, or a 2xx to a `CONNECT` request. The
+//! reader cannot tell which request a response answers, so a client that sent
+//! either does not call `readResponseBody`.
 //!
 //! ## Examples
 //!
@@ -115,13 +120,18 @@
 //! since 0.1.0
 
 /// A version of HTTP, `HTTP/1.0` being `Version(major = 1, minor = 0)`;
-/// `http11` is HTTP/1.1.
+/// `http11` is HTTP/1.1. A program compares versions as pairs.
 ///
 /// ### Examples
 ///
+/// Whether a version is below HTTP/1.1:
+///
 /// ```ernest
-/// Http.Version(major = 1, minor = 0)
-/// // => Http.Version(major = 1, minor = 0)
+/// {
+///     let version = Http.Version(major = 1, minor = 0);
+///     #(version.major, version.minor) < #(1, 1)
+/// }
+/// // => true
 /// ```
 export type Version = Version(
     /// The number before the point.
@@ -216,8 +226,8 @@ export type Response = Response(
 /// // => Http.Limits(line = 4096, headers = 16384, headerCount = 50)
 /// ```
 export type Limits = Limits(
-    /// The most bytes of the first line, and of a header, the lines it is
-    /// folded over among them; a limit below 1 lets no line in.
+    /// The most bytes of the first line, and of a header with the lines it
+    /// is folded over; a limit below 1 lets no line in.
     line : Int,
     /// The most bytes of the header lines together; a limit below 1 lets no
     /// header in.
@@ -290,9 +300,11 @@ export type Parsed(a) =
 /// `Socket` for the socket's own error.
 ///
 /// `writeRequest` and `writeResponse` answer `Protocol(Malformed)` for a
-/// header's value that holds a carriage return, a line feed or U+0000, and
-/// for headers whose framing a body's reader refuses. Every other `Left` of a
-/// write is `Socket`.
+/// header's value that holds a carriage return, a line feed or U+0000, and for
+/// headers whose framing a body's reader refuses. Every other `Left` of a
+/// write is `Socket`. So in one chain of `<-` a server cannot tell a request
+/// that was refused from a response of its own that was. It maps the errors of
+/// its writes apart, by `Either.mapLeft`.
 ///
 /// ### Examples
 ///
@@ -514,11 +526,8 @@ fn wordSize(bytes : Bytes, size : Int) : Int =
 // design §5: the version a word writes, `HTTP/`, a digit, `.` and a digit.
 fn versionOf(word : Bytes) : Option(Version) =
     match word {
-        <<"HTTP/":utf8, major, ".":utf8, minor>> ->
-            if isDigit(major) && isDigit(minor) then
-                Some(Version(major = major - 0x30, minor = minor - 0x30))
-            else
-                None
+        <<"HTTP/":utf8, major, ".":utf8, minor>> when isDigit(major) && isDigit(minor) ->
+            Some(Version(major = major - 0x30, minor = minor - 0x30))
       | _ ->
             None
     }
@@ -526,11 +535,8 @@ fn versionOf(word : Bytes) : Option(Version) =
 // design §5: the status a word writes, three digits from 100 to 999.
 fn statusOf(word : Bytes) : Option(Int) =
     match word {
-        <<hundreds, tens, ones>> ->
-            if hundreds != 0x30 && List.all([hundreds, tens, ones], isDigit) then
-                Some((hundreds - 0x30) * 100 + (tens - 0x30) * 10 + ones - 0x30)
-            else
-                None
+        <<hundreds, tens, ones>> when hundreds != 0x30 && List.all(Bytes.toList(word), isDigit) ->
+            Some((hundreds - 0x30) * 100 + (tens - 0x30) * 10 + ones - 0x30)
       | _ ->
             None
     }
@@ -745,9 +751,12 @@ fn tokenSize(bytes : Bytes, size : Int) : Int =
 /// `Socket(Timeout)` is the milliseconds passed before the head ended, and
 /// `Socket(Closed)` the connection closed before it. Over TLS it is
 /// `Socket(Truncated)` where the connection ended so without the far end's
-/// closing alert, which some clients never send. Given fewer than 1
-/// millisecond, it reads nothing from the socket and answers what `carried`
-/// decides, the head or its refusal, and otherwise `Socket(Timeout)`.
+/// closing alert, which some clients never send. None of the three says
+/// whether a byte of the head had come, so a server that keeps a connection
+/// cannot tell a client with no more requests from one that left within a
+/// head. Given fewer than 1 millisecond, it reads nothing from the socket and
+/// answers what `carried` decides, the head or its refusal, and otherwise
+/// `Socket(Timeout)`.
 ///
 /// `Protocol(error)` is the head refused, `error` the one `parseRequest`
 /// answers for it. A head is refused as soon as its bytes cannot fit the
@@ -909,22 +918,27 @@ fn readMore(read : (Int) -> Either(Io.Error, Bytes),
 /// ending after each chunk's bytes and the trailers among them. A body past it
 /// is `Protocol(BodyTooLarge)`, found as soon as the bytes read cannot fit it:
 /// at once where `Content-Length` exceeds it, or where a chunk leaves no room
-/// in it for itself and the last chunk after it. A `limit` below 0 lets no body
-/// in, one of no bytes and that of a request whose headers frame none among
-/// them. The body's read answers neither `Protocol(LineTooLong)` nor
+/// in it for itself and the last chunk after it. While it reads, the reader
+/// may hold about three times `limit` in memory. A `limit` below 0 refuses
+/// every body, one of no bytes too, and so a request whose headers frame none.
+/// The body's read answers neither `Protocol(LineTooLong)` nor
 /// `Protocol(HeadersTooLarge)`, which a head's read alone finds.
 ///
 /// ### Examples
 ///
-/// A server's handler, given the socket of a connection, that reads one
-/// request and its body, and answers the body's size:
+/// A server's handler that keeps its connection. It is given the socket and no
+/// bytes, `<<>>`, reads a request and its body, answers the body's size, and
+/// calls itself with the bytes after the body, which the next head's read takes
+/// as `carried`. The loop ends at the first `Left`, as when the client closes:
 ///
 /// ```ernest
-/// fn serve(socket : Address(Tcp.SocketMsg)) : Either(Http.SocketError, Unit) = {
-///     let #(request, carried) <- Http.readRequest(socket, <<>>, Http.defaultLimits, 10000);
-///     let #(body, _) <- Http.readRequestBody(socket, carried, request, 1000000, 10000);
+/// fn serve(socket : Address(Tcp.SocketMsg), carried : Bytes) : Either(Http.SocketError, Unit) = {
+///     let #(request, carried) <- Http.readRequest(socket, carried, Http.defaultLimits, 10000);
+///     let #(body, carried) <- Http.readRequestBody(socket, carried, request, 1000000, 10000);
 ///     let response = Http.Response(version = Http.http11, status = 200, headers = []);
-///     Http.writeResponse(socket, response, String.toUtf8(Int.toString(Bytes.size(body))), 5000)
+///     let size = String.toUtf8(Int.toString(Bytes.size(body)));
+///     let _ <- Http.writeResponse(socket, response, size, 5000);
+///     serve(socket, carried)
 /// }
 ///
 /// serve
@@ -952,7 +966,7 @@ export fn readRequestBody(socket : Address(Tcp.SocketMsg),
 /// the answer is an empty body and `carried` as it was, and the socket is
 /// not read. Nor has a response to a `HEAD` request, or a 2xx to a `CONNECT`
 /// request. The reader cannot tell which request a response answers, so a
-/// client that sent either reads no body.
+/// client that sent either does not call this function.
 ///
 /// Where the headers carry neither `Transfer-Encoding` nor `Content-Length`,
 /// or `Transfer-Encoding` names a coding other than `chunked` last, the body
@@ -969,7 +983,10 @@ export fn readRequestBody(socket : Address(Tcp.SocketMsg),
 /// in a response of a version below HTTP/1.1.
 ///
 /// A program that writes the response on leaves out the headers that framed
-/// the body, as `writeRequest` says of a request's.
+/// the body, as `writeRequest` says of a request's. A response may name
+/// another coding than `chunked` last, or alone, and its body is then answered
+/// as it came, still coded. A program that does not decode it refuses a
+/// response whose `Transfer-Encoding` names any coding but `chunked`.
 export fn readResponseBody(socket : Address(Tcp.SocketMsg),
                            carried : Bytes,
                            response : Response,
@@ -1006,17 +1023,17 @@ fn readBody(read : (Int) -> Either(Io.Error, Bytes),
             if size > limit then
                 Left(Protocol(BodyTooLarge))
             else
-                bodyCopied(readBytes(reading, carried, size))
+                Either.map(readBytes(reading, carried, size), bodyCopied)
       | Right(ToClose) ->
-            bodyCopied(readToClose(reading, carried))
+            Either.map(readToClose(reading, carried), bodyCopied)
       | Left(_) ->
             Left(Protocol(Malformed))
     }
 }
 
 // design §9: the body copied, and the bytes after it as they were.
-fn bodyCopied(read : Either(SocketError, #(Bytes, Bytes))) : Either(SocketError, #(Bytes, Bytes)) =
-    Either.map(read, fn(#(body, rest)) = #(copied(body), rest))
+fn bodyCopied(#(body, rest) : #(Bytes, Bytes)) : #(Bytes, Bytes) =
+    #(copied(body), rest)
 
 // What reads a body: its read, the most bytes the body may come to, and the
 // deadline on the monotonic clock.
@@ -1201,14 +1218,21 @@ fn readLine(reading : BodyReading,
             Left(Protocol(Malformed))
     }
 
-// The first `count` bytes and the bytes after them, read on until there are
-// as many.
+// design §9: the first `count` bytes and the bytes after them, read on until
+// there are as many. Where the bytes after them are fewer, they are `copied`,
+// so that they keep none of the first `count` in memory while a program holds
+// them or a reader waits for more. They are not copied where they are as many
+// or more: a copy of fewer bytes than were taken keeps the reading of a body
+// linear, and a copy of all that is left, after each of many small chunks,
+// would not.
 fn readBytes(reading : BodyReading,
              bytes : Bytes,
              count : Int) : Either(SocketError, #(Bytes, Bytes)) =
-    if Bytes.size(bytes) >= count then
-        Right(#(Bytes.slice(bytes, 0, count), Bytes.drop(bytes, count)))
-    else {
+    if Bytes.size(bytes) >= count then {
+        let rest = Bytes.drop(bytes, count);
+        let rest = if Bytes.size(rest) < count then copied(rest) else rest;
+        Right(#(Bytes.slice(bytes, 0, count), rest))
+    } else {
         let more <- readMore(reading.read, bytes, reading.deadline);
         readBytes(reading, more, count)
     }
@@ -1447,16 +1471,16 @@ export fn cookie(headers : List(Header), name : String) : Option(String) =
 /// A target with a fragment is of no form, and so is one whose authority is
 /// none that `Uri.parseAuthority` reads, `[::1]8080` among them.
 ///
-/// A path and a query, the whole of an origin form and what follows an absolute
-/// form's scheme and authority, are percent-encoded before they are read. A
-/// visible ASCII character that RFC 3986 writes in no path and no query is
-/// encoded: `"`, `<`, `>`, `[`, `\`, `]`, `^`, `` ` ``, `{`, `|` and `}`. A `#`
-/// alone is not, since it begins a fragment. A `%` before no two hexadecimal
-/// digits is encoded too, as `%25`. `Uri.percentDecode` gives each back, and
-/// the request keeps its target as written. Every `%` of the path that `target`
-/// answers begins an encoding. So `Uri.percentDecode` of a segment of that path
-/// is never `None`. A scheme and an authority are not encoded, an IP literal's
-/// brackets among them.
+/// The path and the query are percent-encoded before they are read. They are
+/// the whole of an origin form, and what follows the scheme and the authority
+/// in an absolute form. A visible ASCII character that RFC 3986 writes in no
+/// path and no query is encoded: `"`, `<`, `>`, `[`, `\`, `]`, `^`, `` ` ``,
+/// `{`, `|` and `}`. A `#` alone is not, since it begins a fragment. A `%`
+/// before no two hexadecimal digits is encoded too, as `%25`.
+/// `Uri.percentDecode` gives each back, and the request keeps its target as
+/// written. Every `%` of the path that `target` answers begins an encoding. So
+/// `Uri.percentDecode` of a segment of that path is never `None`. A scheme and
+/// an authority are not encoded, an IP literal's brackets among them.
 ///
 /// RFC 9112, section 3.2 has a server answer a target that needs such an
 /// encoding with a 400 or a redirect to the target encoded. It warns against
@@ -1584,18 +1608,17 @@ fn pathEncoded(text : String) : String =
             text
     }
 
-// design §6: the characters of a path and a query with each that `encoding`
-// names percent-encoded. A `%` before two hexadecimal digits begins an
-// encoding and is kept with them; any other `%` is encoded as `%25`.
+// design §6: the characters of a path and a query with each of `unwritten`
+// percent-encoded. A `%` before two hexadecimal digits begins an encoding and
+// is kept with them; any other `%` is encoded as `%25`.
 fn encoded(chars : List(Char)) : List(Char) =
     match chars {
         $% :: high :: low :: rest when isHexadecimal(high) && isHexadecimal(low) ->
             $% :: high :: low :: encoded(rest)
+      | char :: rest when List.contains(unwritten, char) ->
+            String.toList(Uri.percentEncode(String.toUtf8(Char.toString(char)))) <> encoded(rest)
       | char :: rest ->
-            match encoding(char) {
-                Some(#(high, low)) -> $% :: high :: low :: encoded(rest)
-              | None -> char :: encoded(rest)
-            }
+            char :: encoded(rest)
       | [] ->
             []
     }
@@ -1603,35 +1626,19 @@ fn encoded(chars : List(Char)) : List(Char) =
 fn isHexadecimal(char : Char) : Bool =
     Option.isSome(Char.digitValue(char, 16))
 
-// The two hexadecimal digits that percent-encode `%` and each visible ASCII
-// character RFC 3986 writes in no path and no query but `#`, which begins
-// a fragment; `None` for any other.
-fn encoding(char : Char) : Option(#(Char, Char)) =
-    match char {
-        $" -> Some(#($2, $2))
-      | $% -> Some(#($2, $5))
-      | $< -> Some(#($3, $C))
-      | $> -> Some(#($3, $E))
-      | $[ -> Some(#($5, $B))
-      | $\\ -> Some(#($5, $C))
-      | $] -> Some(#($5, $D))
-      | $^ -> Some(#($5, $E))
-      | $` -> Some(#($6, $0))
-      | ${ -> Some(#($7, $B))
-      | $| -> Some(#($7, $C))
-      | $} -> Some(#($7, $D))
-      | _ -> None
-    }
+// `%`, and each visible ASCII character RFC 3986 writes in no path and no
+// query but `#`, which begins a fragment.
+let unwritten = String.toList('"%<>[\\]^`{|}')
 
 /// The request's path placed under `root`, the file a server would read for
 /// it, or `None` where the target is of no form or its path could name
 /// something outside `root`.
 ///
 /// It reads `target`'s path, whatever the target's scheme and authority. The
-/// empty path of a target with a scheme, `http://example.org`, is read as
-/// `/`. In an `OPTIONS` request it stays empty, as RFC 9110, section 4.2.3
-/// has it. A path that does not begin with `/` is `None`, that empty path, an
-/// `OPTIONS` request's `*` and a `CONNECT` request's among them. The path is
+/// empty path of a target with a scheme, `http://example.org`, is read as `/`.
+/// In an `OPTIONS` request it stays empty, as RFC 9110, section 4.2.3 has it.
+/// A path that does not begin with `/` is `None`: that empty path, the `*` of
+/// an `OPTIONS` request and the path of a `CONNECT` request. The path is
 /// parted at `/` while still encoded, its empty segments dropped, and each
 /// segment is decoded as `Uri.percentDecode` decodes it. A segment whose
 /// octets hold a separator or U+0000, or are not UTF-8, is `None`, so that
@@ -1982,9 +1989,7 @@ fn isTokenByte(byte : Int) : Bool =
 /// // => #(Some("C\r\nHello, world\r\n"), Some("0\r\n\r\n"))
 /// ```
 export fn chunk(bytes : Bytes) : Bytes =
-    String.toUtf8("\{Int.toStringBase(Bytes.size(bytes), 16)}\r\n")
-        <> bytes
-        <> String.toUtf8("\r\n")
+    String.toUtf8("\{Int.toStringBase(Bytes.size(bytes), 16)}\r\n") <> bytes <> <<"\r\n":utf8>>
 
 /// Writes the request's head and `body` to `socket`, as `renderRequest`
 /// renders them, within `ms` milliseconds.
@@ -2103,7 +2108,8 @@ fn writeBytes(socket : Address(Tcp.SocketMsg),
 /// The milliseconds bound the wait as `writeRequest` says.
 ///
 /// A program that writes a response on, once it has read its body, leaves out
-/// the headers that framed the body, as `writeRequest` says of a request's.
+/// the headers that framed the body, as `writeRequest` says of a request's,
+/// and refuses one whose body is still coded, as `readResponseBody` says.
 ///
 /// ### Errors
 ///
@@ -2119,8 +2125,8 @@ fn writeBytes(socket : Address(Tcp.SocketMsg),
 ///
 /// ### Examples
 ///
-/// A server's handler that answers status 404, its phrase the body, and
-/// closes the connection after it:
+/// A server's answer of status 404, its phrase the body, that says that the
+/// server closes the connection after it:
 ///
 /// ```ernest
 /// fn notFound(socket : Address(Tcp.SocketMsg)) : Either(Http.SocketError, Unit) = {
@@ -2155,9 +2161,11 @@ export fn writeResponse(socket : Address(Tcp.SocketMsg),
 ///
 /// A `Left` is `Socket(error)`, as `writeRequest` answers it. The chunks
 /// follow a head that names `Transfer-Encoding: chunked`, written with an
-/// empty body. The writers cannot tell which request a response answers,
-/// so a program writes chunks only in answer to a request of HTTP/1.1 or
-/// later (RFC 9112, section 6.1).
+/// empty body. The writers cannot tell which request a response answers, so a
+/// program writes chunks only in answer to a request of HTTP/1.1 or later (RFC
+/// 9112, section 6.1). In answer to an earlier one, a program that cannot
+/// count its body first writes the head itself by `Tcp.write`, with neither
+/// framing header, then the body, and closes the connection.
 ///
 /// The milliseconds bound the wait as `writeRequest` says.
 ///
@@ -2661,7 +2669,8 @@ let originSlashes =
 
 // design §6: a target with a fragment and one whose authority
 // `Uri.parseAuthority` does not read are among them. A method is compared
-// exactly, so that `connect` is no `CONNECT`, and its target no authority.
+// exactly, so that `connect` is no `CONNECT`, its target no authority, and
+// `options` no `OPTIONS`, its `*` no path.
 let noForm =
     Test.Case(name = "a target of no form is None",
               run = fn() =
@@ -2679,7 +2688,8 @@ let noForm =
                                           #("CONNECT", "www.example.com:80/"),
                                           #("CONNECT", "http://www.example.com/"),
                                           #("connect", "192.0.2.1:80"),
-                                          #("OPTIONS", "**")],
+                                          #("OPTIONS", "**"),
+                                          #("options", "*")],
                                          fn(#(method, text)) =
                                              Option.isSome(targetOf(method, text))),
                              []))
@@ -3502,9 +3512,9 @@ fn isAlone(bytes : Bytes) : Bool = {
 // by itself.
 let keptText = String.repeat("a", 80)
 
-// What stands beside the text where it is read, a function, so that the module
-// holds no constant of a megabyte.
-fn beside() : String =
+// A megabyte of text, read with what a case keeps; a function, so that the
+// module holds no constant of the size.
+fn megabyte() : String =
     String.repeat("b", 1000000)
 
 // design §5
@@ -3513,7 +3523,7 @@ let textsAlone =
               run = fn() = {
                   let read =
                       "\{keptText} /\{keptText} HTTP/1.1\r\n"
-                          <> "\{keptText}: \{keptText}\r\n\r\n\{beside()}";
+                          <> "\{keptText}: \{keptText}\r\n\r\n\{megabyte()}";
                   let texts = match requestOf(read) {
                       Some(Request(=method, =target, headers = [Header(=name, =value)])) ->
                           [method, target, name, value]
@@ -3528,7 +3538,7 @@ let textsAlone =
 let partsAlone =
     Test.Case(name = "an element or a cookie kept holds no memory of the value it stood in",
               run = fn() = {
-                  let other = beside();
+                  let other = megabyte();
                   let fields =
                       [Header(name = "Accept", value = "\{keptText}, \{other}"),
                        Header(name = "Cookie", value = "\{keptText}=\{keptText}; b=\{other}")];
@@ -5030,8 +5040,8 @@ let longSizes =
 // head before it.
 let bodiesAlone =
     Test.Case(name = "a body kept holds no memory of what was read with it", run = fn() = {
-        let body = String.toUtf8(keptText);
-        let other = String.toUtf8(beside());
+        let expected = String.toUtf8(keptText);
+        let other = String.toUtf8(megabyte());
         let read =
             fn(headers, carried) =
                 readBody(fn(_) = Left(Io.Closed),
@@ -5040,12 +5050,28 @@ let bodiesAlone =
                          200,
                          0);
         let answers =
-            [read(sized("80"), body <> other),
-             read(transferCoded(["chunked"]), chunk(body) <> chunk(<<>>) <> other),
-             read([], Bytes.drop(other <> body, Bytes.size(other)))];
+            [read(sized("80"), expected <> other),
+             read(transferCoded(["chunked"]), chunk(expected) <> chunk(<<>>) <> other),
+             read([], Bytes.drop(other <> expected, Bytes.size(other)))];
         let bodies = List.filterMap(answers, Either.toOption);
-        Test.equal(List.map(bodies, fn(#(read, _)) = #(read == body, isAlone(read))),
+        Test.equal(List.map(bodies, fn(#(body, _)) = #(body == expected, isAlone(body))),
                    List.repeat(#(true, true), 3))
+    })
+
+// design §9: the bytes after a body of a size and after a chunked one, which a
+// server keeps for its next read, longer than the 64 bytes up to which the
+// host copies a part by itself.
+let restsAlone =
+    Test.Case(name = "the bytes kept after a body hold no memory of the body", run = fn() = {
+        let body = megabyte();
+        let answers =
+            [bodyOf(sized("1000000"), body <> keptText, 2000000),
+             bodyOf(transferCoded(["chunked"]),
+                    "F4240\r\n\{body}\r\n0\r\n\r\n\{keptText}",
+                    2000000)];
+        Test.equal(List.map(List.filterMap(answers, Either.toOption),
+                            fn(#(_, rest)) = #(String.fromUtf8(rest), isAlone(rest))),
+                   List.repeat(#(Some(keptText), true), 2))
     })
 
 // design §9: a size past the limit is held as one past it, so that each digit
@@ -5059,6 +5085,22 @@ let sizeInItsTime =
                   let answer = bodyOf(transferCoded(["chunked"]), line, 1000000);
                   Test.equal(#(answer, Clock.monotonic() - began < 3000),
                              #(Left(Protocol(BodyTooLarge)), true))
+              })
+
+// design §9: the bytes after a chunk are copied only where they are fewer than
+// its own, so that each chunk of one buffer costs no more than its own bytes.
+// The chunks here take some 110 milliseconds, and would take 8 seconds where
+// all that is left were copied after each.
+let chunksInTheirTime =
+    Test.Case(name = "a body of 400,000 chunks of a byte is read in the time its bytes take",
+              run = fn() = {
+                  let count = 400000;
+                  let chunks = "\{String.repeat('1\r\na\r\n', count)}0\r\n\r\n";
+                  let began = Clock.monotonic();
+                  let answer = bodyOf(transferCoded(["chunked"]), chunks, 3000000);
+                  let elapsed = Clock.monotonic() - began;
+                  let isWhole = answer == Right(#(String.toUtf8(String.repeat("a", count)), <<>>));
+                  Test.equal(#(isWhole, elapsed < 3000), #(true, true))
               })
 
 // design §9
@@ -5519,44 +5561,61 @@ let requestWritten =
                                              <<>>)))))
               })
 
-// design §9: a chunked request of an empty body and one of five bytes, each
-// read, and written on over one connection without the headers that framed it,
-// are read again as they were, none of the second's bytes taken for the
-// first's body.
+// Writes on, to the socket, the request the text holds, as the forwarder of
+// `writeRequest`'s example does.
+fn forward(socket : Address(Tcp.SocketMsg), text : String) : Either(SocketError, Unit) = {
+    let #(request, carried) <- readRequest(socket, String.toUtf8(text), defaultLimits, 0);
+    let codings = elements(request.headers, "Transfer-Encoding");
+    let _ <- if List.size(codings) > 1 then Left(Protocol(Malformed)) else Right(Unit);
+    let #(body, _) <- readRequestBody(socket, carried, request, 100, 0);
+    let #(framingHeaders, others) = List.partition(request.headers, isFraming);
+    let contentLength = sized(Int.toString(Bytes.size(body)));
+    let headers = if List.isEmpty(framingHeaders) then others else others <> contentLength;
+    writeRequest(socket, Request(..request, =headers), body, 1000)
+}
+
+// Whether the header is one of the two that frame a body, in any case.
+fn isFraming(header : Header) : Bool =
+    List.contains(["content-length", "transfer-encoding"], String.toAsciiLower(header.name))
+
+// design §9: requests written on over one connection, each without the headers
+// that framed it, are read again with the bodies they came with, none of one's
+// bytes taken for the body before it: a chunked one of an empty body, given
+// `Content-Length: 0`, a chunked one of five bytes, one of a size, and one with
+// no framing, given none. One of a coding before `chunked` is refused, and
+// nothing of it is written.
 let writtenOn =
-    Test.Case(name = "a chunked request written on without its framing is read with the same body",
+    Test.Case(name = "a request written on without its framing is read with the same body",
               run = fn() = {
                   let host = Header(name = "Host", value = "example.com");
-                  let framingNames = ["content-length", "transfer-encoding"];
-                  let head =
-                      "POST / HTTP/1.1\r\nHost: example.com\r\nTransfer-Encoding: Chunked\r\n\r\n";
-                  let writeOn = fn(socket, chunks) = {
-                      let bytes = String.toUtf8(head <> chunks);
-                      let #(request, carried) <- readRequest(socket, bytes, defaultLimits, 0);
-                      let #(body, _) <- readRequestBody(socket, carried, request, 100, 0);
-                      let headers =
-                          List.filter(request.headers,
-                                      fn(header) =
-                                          !List.contains(framingNames,
-                                                         String.toAsciiLower(header.name)));
-                      writeRequest(socket, Request(..request, =headers), body, 1000)
-                  };
-                  let read = fn(socket) = {
-                      let #(first, carried) <- readRequest(socket, <<>>, defaultLimits, 1000);
-                      let #(firstBody, carried) <-
-                          readRequestBody(socket, carried, first, 100, 1000);
-                      let #(second, carried) <- readRequest(socket, carried, defaultLimits, 1000);
-                      let #(secondBody, rest) <-
-                          readRequestBody(socket, carried, second, 100, 1000);
-                      Right(#(#(first.headers, firstBody), #(second.headers, secondBody), rest))
-                  };
+                  let head = "POST / HTTP/1.1\r\nHost: example.com\r\n";
+                  let texts =
+                      ["\{head}Transfer-Encoding: Chunked\r\n\r\n0\r\n\r\n",
+                       "\{head}Transfer-Encoding: Chunked\r\n\r\n5\r\nhello\r\n0\r\n\r\n",
+                       "\{head}Transfer-Encoding: gzip, chunked\r\n\r\n1\r\na\r\n0\r\n\r\n",
+                       "\{head}content-length: 3\r\n\r\nabc",
+                       "\{head}\r\n"];
+                  let read =
+                      fn(socket) =
+                          List.tryFold(List.range(1, 4), #([], <<>>), fn(#(acc, carried), _) = {
+                              let #(request, carried) <-
+                                  readRequest(socket, carried, defaultLimits, 1000);
+                              let #(body, rest) <-
+                                  readRequestBody(socket, carried, request, 100, 1000);
+                              Right(#(acc <> [#(request.headers, body)], rest))
+                          });
                   Test.equal(exchanged(fn(socket) =
-                                           List.tryForEach(["0\r\n\r\n", "5\r\nhello\r\n0\r\n\r\n"],
-                                                           fn(chunks) = writeOn(socket, chunks)),
+                                           List.map(texts, fn(text) = forward(socket, text)),
                                        read),
-                             Right(#(Right(Unit),
-                                     Right(#(#([host], <<>>),
-                                             #(host :: sized("5"), String.toUtf8("hello")),
+                             Right(#([Right(Unit),
+                                      Right(Unit),
+                                      Left(Protocol(Malformed)),
+                                      Right(Unit),
+                                      Right(Unit)],
+                                     Right(#([#(host :: sized("0"), <<>>),
+                                              #(host :: sized("5"), String.toUtf8("hello")),
+                                              #(host :: sized("3"), String.toUtf8("abc")),
+                                              #([host], <<>>)],
                                              <<>>)))))
               })
 
@@ -5629,8 +5688,9 @@ let piecesWritten =
 // segment whose octets hold a separator or U+0000, are not UTF-8 or are a
 // step, encoded or not, are `None`; an empty path of a target with a
 // scheme is `/`, but an `OPTIONS` request's, which is `None`, with a query
-// or without (RFC 9110, section 4.2.3); empty segments are dropped, a query
-// parted off, and a name that begins with a dot kept.
+// or without (RFC 9110, section 4.2.3), the method compared exactly; empty
+// segments are dropped, a query parted off, and a name that begins with a dot
+// kept.
 let filePaths =
     Test.Case(name = "a request's path is placed under a root, its segments decoded first",
               run = fn() = {
@@ -5660,7 +5720,8 @@ let filePaths =
                        #("OPTIONS", "http://example.org"),
                        #("OPTIONS", "http://example.org?x=1"),
                        #("OPTIONS", "/"),
-                       #("OPTIONS", "http://example.org/")];
+                       #("OPTIONS", "http://example.org/"),
+                       #("options", "http://example.org")];
                   Test.equal(List.map(targets, placed),
                              [Some("/srv"),
                               Some("/srv/index.html"),
@@ -5685,6 +5746,7 @@ let filePaths =
                               None,
                               None,
                               None,
+                              Some("/srv"),
                               Some("/srv"),
                               Some("/srv")])
               })

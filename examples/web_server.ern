@@ -333,8 +333,8 @@ fn visitLine(response : Http.Response, body : Bytes) : Either(String, String) = 
 fn response(status : Int, headers : List(Http.Header)) : Http.Response =
     Http.Response(version = Http.http11, =status, =headers)
 
-// Whether the request carries the `Host` header as RFC 9112 §3.2 has it: once,
-// or, before HTTP/1.1, at most once.
+// Whether the request carries as many `Host` headers as RFC 9112 §3.2 has it:
+// one, or, before HTTP/1.1, at most one. What the header holds is not checked.
 fn hasHost(request : Http.Request) : Bool = {
     let Http.Version(=major, =minor) = request.version;
     match Http.headers(request.headers, "Host") {

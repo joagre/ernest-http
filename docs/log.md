@@ -533,3 +533,19 @@ They handed in 43 findings, 14 of them Ernest's. Of the 29 others, ten were buil
 ## The release 0.6.0's round
 
 *2026-12-31.* K read what the review's fixes wrote, `f7594d0` to `0744866`: the README's lines, the module's page, both examples and the release's note. It installed the archive both ways, ran the keeping handler with 90,000 requests on one connection, and met `Truncated` everywhere the page names it. Its 17 findings are words, and fifteen are mended. The page gives a status for each refusal, and `web_server.ern` answers 400 for all, which its opening comment now says. A reader may hold three to four times its `limit`, measured, where §9 said about three. The note told a client of 0.5.0 to take one part of `fetch.ern`, and it needs two. The README says that `make install` refuses a `PREFIX` and a `DESTDIR`, which the note cited it for. The last two are Ernest's: the words of `Truncated`, a line of `language_feedback.md`, and a failed handshake's text, decided before.
+
+## Four lines carried to Ernest, two dropped
+
+*2026-12-31.* The review left six lines in `language_feedback.md`. Each was tried on Ernest 1.0.0 before it was filed. Four stand, ernest-language/ernest#201 to #204: the words of `Truncated` and `Closed`, the two forms of a literal's bytes, an `if` in a hole, and the release a CommonMark page does not name.
+
+Two were wrong and are dropped. Report Appendix E.0's shape rule 8 and E.18 say what a write given 0 does, `Left(Timeout)` with the host given nothing. A bound byte is compared by name in a guard, `found == Char.toCodePoint($\r)`. Http writes the byte's number there, and that is its own choice.
+
+*The style of Ernest 1.0.0* named a second open point of the style guide, what gives way where a split leaves a hole alone. The guide decides it: no string holds holes alone, so such a text is split after an earlier space or stays whole.
+
+Ernest answered the four the same day, in its log's *Four Lines From ernest-http on 1.0.0, Decided*. #202 and #203 are taken for 1.1.0, and Http takes both forms when it rises to that release: `String.toUtf8` for a text alone, and an `if` with an interpolation in a branch bound by a `let`. #201 is not changed in 1.x, since report Appendix E.1 gives the texts and other words are a major release's. #204 is dropped: the document's last line names what wrote it, and a manifest holds no package's name. Both verdicts are agreed with, and their lines go.
+
+## The release 0.6.0's second round
+
+*2026-12-31.* K, a new reader, read what the first round's fixes wrote, `0744866` to `e25de7f`, and handed in eight findings. Six are mended in words. One is mistaken: `LineTooLong` is the first line's alone, and a long header is `HeadersTooLarge` already, so the page's 414 and 431 stand, and the sentence now says which line. One is the template's, the Makefile's `or later` where the README says a later release of the same major number.
+
+**The memory a body's reader takes.** §9 said about three times `limit`, and after the first round three to four times. Both came from one measurement at one size. K measured up to 13 times. The session then read bodies of 1 MB to 256 MB three times each, by the code before this release's copy and with it. The two are alike. What is taken grows with the body: no more than the noise at 1 MB, up to 3 times at 16 MB, and up to 16 times at 128 MB in chunks of 16 KB. It is what the reader let go and the host has not collected, which the report bounds by no number (report §10). So §9 promises none and says what `limit` bounds, and the measures are a known issue.

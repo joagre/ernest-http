@@ -15,6 +15,7 @@ The lines stand under headings by what meets them, and a new line goes in its fa
 ## A body read from a socket
 
 - **No reader answers a body in pieces.** `readRequestBody` and `readResponseBody` hold a body whole in memory, up to their `limit`, and answer it once its last byte has come. A program can so write no upload to a file as it comes, and read no chunked body that never ends, as a stream of events is.
+- **Reading a body of tens of megabytes takes many times its size in memory.** The buffers that the reader lets go stand until the host collects them. A body of 16 MB has taken up to 3 times its size, one of 64 MB under `Content-Length` up to 5 times, and one of 128 MB in chunks of 16 KB up to 16 times. Set `limit` by the memory a connection may take, and not by the largest body alone.
 
 ## Writing
 

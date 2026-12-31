@@ -51,15 +51,18 @@
 //! none of the bytes the read took, so a program reads no more from that
 //! connection. A server may still write its answer, and then closes the
 //! connection. The status for a request refused as `Malformed` is 400, as
-//! `LineTooLong` 414, since what is long is most often the target, as
-//! `HeadersTooLarge` 431 and as `BodyTooLarge` 413, and for `Socket(Timeout)`
-//! it is 408 (RFC 9110, section 15.5; RFC 6585, section 5).
+//! `LineTooLong`, whose first line is too long, 414, as `HeadersTooLarge` 431
+//! and as `BodyTooLarge` 413, and for `Socket(Timeout)` it is 408 (RFC 9110,
+//! section 15.5; RFC 6585, section 5).
 //!
 //! **A body.** A reader answers a body whole, once its last byte has come, and
-//! holds it in memory until then. The head's headers frame it: the chunked
-//! coding, else `Content-Length`. Where they carry neither, a request has no
-//! body, and a response's runs to the connection's close, as it does where its
-//! last transfer coding is not chunked.
+//! holds it in memory until then. Its `limit` bounds the body, and not the
+//! memory that reading it takes: what the reader lets go stands until the host
+//! collects it (report §10), and for a body of tens of megabytes may be many
+//! times its size. The head's headers frame it: the chunked coding, else
+//! `Content-Length`. Where they carry neither, a request has no body, and a
+//! response's runs to the connection's close, as it does where its last
+//! transfer coding is not chunked.
 //!
 //! A body that runs to the close may have been cut short. Over TLS a server
 //! ends its connection with a closing alert, which nobody on the network can
@@ -304,9 +307,9 @@ export type Parsed(a) =
 /// header's value that holds a carriage return, a line feed or U+0000, and for
 /// headers whose framing a body's reader refuses. Every other `Left` of a
 /// write is `Socket`. So in one chain of `<-` a server cannot tell a request
-/// that was refused from a response of its own that was. It maps the errors of
-/// its reads and of its writes each to an error of its own, by
-/// `Either.mapLeft`.
+/// that was refused from a response of its own that was. Where the two must be
+/// told apart, it wraps a read's error and a write's in two constructors of
+/// its own, by `Either.mapLeft`.
 ///
 /// ### Examples
 ///
@@ -756,9 +759,9 @@ fn tokenSize(bytes : Bytes, size : Int) : Int =
 /// closing alert, which some clients never send. None of the three says
 /// whether a byte of the head had come, so a server that keeps a connection
 /// cannot tell a client with no more requests from one that left within a
-/// head. Given fewer than 1 millisecond, it reads nothing from the socket and
-/// answers what `carried` decides, the head or its refusal, and otherwise
-/// `Socket(Timeout)`.
+/// head. Given fewer than 1 millisecond, it reads nothing from the socket. It
+/// answers the head where `carried` holds it whole, its refusal where
+/// `carried` holds enough to refuse it, and otherwise `Socket(Timeout)`.
 ///
 /// `Protocol(error)` is the head refused, `error` the one `parseRequest`
 /// answers for it. A head is refused as soon as its bytes cannot fit the
@@ -908,20 +911,20 @@ fn readMore(read : (Int) -> Either(Io.Error, Bytes),
 /// came. A program that writes the request on leaves out the headers that
 /// framed the body, as `writeRequest` says.
 ///
-/// `carried` is what the head's reader took past the head, and is read
-/// first. The milliseconds bound the whole body and not each read.
-/// `Socket(Timeout)` is the milliseconds passed before the body ended, and
-/// `Socket(Closed)` the connection closed before it, or over TLS
-/// `Socket(Truncated)` without the client's closing alert. Given fewer than 1
-/// millisecond, it reads nothing from the socket and answers what `carried`
-/// decides, the body or its refusal, and otherwise `Socket(Timeout)`.
+/// `carried` is what the head's reader took past the head, and is read first.
+/// The milliseconds bound the whole body and not each read. `Socket(Timeout)`
+/// is the milliseconds passed before the body ended, and `Socket(Closed)` the
+/// connection closed before it, or over TLS `Socket(Truncated)` without the
+/// client's closing alert. Given fewer than 1 millisecond, it reads nothing
+/// from the socket. It answers the body where `carried` holds it whole, its
+/// refusal where `carried` holds enough to refuse it, and otherwise
+/// `Socket(Timeout)`.
 ///
 /// `limit` counts the body's bytes as they come, the chunks' size lines, the
 /// ending after each chunk's bytes and the trailers among them. A body past it
 /// is `Protocol(BodyTooLarge)`, found as soon as the bytes read cannot fit it:
 /// at once where `Content-Length` exceeds it, or where a chunk leaves no room
-/// in it for itself and the last chunk after it. While it reads, the reader
-/// may hold three to four times `limit` in memory. A `limit` below 0 refuses
+/// in it for itself and the last chunk after it. A `limit` below 0 refuses
 /// every request, one without a body too. The body's read answers neither
 /// `Protocol(LineTooLong)` nor `Protocol(HeadersTooLarge)`, which a head's
 /// read alone finds.

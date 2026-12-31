@@ -553,3 +553,7 @@ Ernest answered the four the same day, in its log's *Four Lines From ernest-http
 ## A read's Closed for the program's own end, carried to Ernest
 
 *2026-12-31.* The review's S1 found that `Tcp.read` answers `Closed` over TLS both for the far end's closing alert and for a socket that the program itself ended. 0.6.0 narrowed §9's promise, and the ask of Ernest waited until that release was published. It is ernest-language/ernest#205, tried on a TLS server that stalls after half a text: `Closed` where the program closes the socket, `Truncated` where the connection is cut. Report Appendix E.18 says as much, so it is no defect.
+
+## No bound on one process's memory, carried to Ernest
+
+*2026-12-31.* The security reader of 0.5.0's review found that nothing in Ernest bounds the memory of one process. The line was held until Ernest had published GHSA-gc9q-3hqj-x84m, which touches it. Ernest 1.0.0 has no such bound, and its language guide says that running out of memory ends the whole program. It is ernest-language/ernest#206, with a program whose one process grows and whose other ends with it. Erlang's `max_heap_size`, tried on the same OTP 29, ends the one process alone. Http asks for it since a body's `limit` does not bound the memory that reading it takes (§9).

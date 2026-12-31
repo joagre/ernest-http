@@ -58,7 +58,7 @@ The archive carries the module's pages: `docs/modules/http.md`, in CommonMark, a
 
 ## Building
 
-It needs [Ernest](https://ernest-lang.org) on your `PATH`: the release this repository's `package.conf` names, or a later one with the same major number. A release with a higher major number may refuse the program or change what it does: use it once a release of the program names it. `ERN=path/to/ern make` names another `ern`, and its directory stands first on `PATH` for everything the build starts. The path may begin with `~`. Where no `ern` can be run, a target that needs one says so and stops. In a checkout, `make test`, `make format`, `make install` and `make release` need git too, and `make release` needs `sha256sum`.
+It needs [Ernest](https://ernest-lang.org) on your `PATH`: the release this repository's `package.conf` names, or a later one with the same major number. A release of Ernest with a higher major number may refuse the library or change what it does. Before you use one, wait for a release of the library written for it. `ERN=path/to/ern make` names another `ern`, and its directory stands first on `PATH` for everything the build starts. The path may begin with `~`. Where no `ern` can be run, a target that needs one says so and stops. In a checkout, `make test`, `make format`, `make install` and `make release` need git too, and `make release` needs `sha256sum`.
 
 `make install` and `make uninstall` take no `PREFIX` and no `DESTDIR`, and refuse either, since the package goes into the installation of the `ern` that runs. Where only root may write, as under `/usr/local`, run `make` as yourself first, then `sudo env PATH="$PATH" make install`, so that nothing in the checkout is compiled again and its files stay yours. Run `make uninstall` as `sudo env PATH="$PATH" make uninstall`. `env PATH="$PATH"` gives root your `ern` and `erl`, which its own `PATH` may lack. Where you built with `ERN=path/to/ern`, each `sudo` line ends with the same `ERN=path/to/ern`, the path written out: a `~` there may be read as root's home.
 
@@ -82,7 +82,7 @@ make clean      # removes what the build wrote, and leaves the archives under li
 
 Each target that builds the program stops under an `ern` older than the release `package.conf` names, with a line that names both releases.
 
-In a checkout between releases, `VERSION` names the release the checkout works toward, with `-dev` after it, `0.3.0-dev`. `make install` there installs the build as that version. `make release` refuses there, since a `package.conf` can name only a release.
+In a checkout between releases, `VERSION` names the release the checkout works toward, with `-dev` after it, `0.3.0-dev`. `make install` there installs the build as that version. `make release` refuses there, since another program's `package.conf` can name only a release.
 
 `make release` carries each package that stands under `lib/`, and does not check that `package.conf` names it. An archive to publish is therefore made in a fresh clone.
 

@@ -561,3 +561,7 @@ Ernest answered the four the same day, in its log's *Four Lines From ernest-http
 ## The template's v1.0.2
 
 *2026-12-31.* The repository takes `ernest-template`'s v1.0.2, over v1.0.1. Of the files a copy takes whole, only the Makefile changed, in one line. Where no `ern` can be run, `make` now names the range the README names, and no longer says "or later". K found it in the second round of 0.6.0, and it was ernest-language/ernest-template#74. The tag has a copy change nothing in its own files.
+
+## The template's v1.0.3 and v1.0.4
+
+*2026-12-31.* The repository takes `ernest-template`'s v1.0.3 and v1.0.4 at once, over v1.0.2. The Makefile, `docs/build.md` and `tools/docs.ern` come whole. `make test` now ends with a line that says it passed, since the check of the documents writes nothing where it finds nothing. Five strings of the checker are laid out otherwise, and what it finds is unchanged. Two sentences of the README take the tag's words, on an Ernest with a higher major number and on why `make release` refuses between releases, the first with "library" for "program".

@@ -6,13 +6,7 @@ Read *Where we are* first, then the milestones to come, in order; the table of m
 
 ## Where we are
 
-Begun from `ernest-template` at `v0.12.5` and brought to `v1.0.1`, with the library `Http` as Ernest 0.12.0 shipped it, which Ernest 0.13.0 drops; this repository holds it as the package `http`, its design and its tests its own. Its last release is 0.5.0, 2026-12-28, on Ernest 0.17.0, whose archive and checksum stand on the repository's releases page for ernest-httpd's manifest to name. The floor `package.conf` names is now Ernest 1.0.0, under which 0.5.0 does not build. Milestone 6 is open, and the first section of `CHANGES.md` holds what its release carries so far.
-
-## Milestone 6: Http 0.6.0 on Ernest 1.0.0
-
-1. **Ernest 1.0.0 and the template's v1.0.1**, with a body cut short over TLS answered as an error. Done: the log's *On Ernest 1.0.0* and the entries after it.
-2. **The style of 1.0.0.** Done: the log's *The style of Ernest 1.0.0*.
-3. **The release 0.6.0**, as [`release.md`](release.md) says, to the tag and the archive. Its review is done: the log's *The release 0.6.0's review*. The push waits for the check by Ernest's session and then for the user's word. ernest-httpd names this release next.
+Begun from `ernest-template` at `v0.12.5` and brought to `v1.0.1`, with the library `Http` as Ernest 0.12.0 shipped it, which Ernest 0.13.0 drops; this repository holds it as the package `http`, its design and its tests its own. Its last release is 0.6.0, 2026-12-31, on Ernest 1.0.0, the floor `package.conf` names, whose archive and checksum stand on the repository's releases page for ernest-httpd's manifest to name. No milestone is open.
 
 ## Milestones
 
@@ -23,3 +17,4 @@ Begun from `ernest-template` at `v0.12.5` and brought to `v1.0.1`, with the libr
 | Milestone 3 | Http 0.3.0 on Ernest 0.15.0 and the template's v0.15.1, its archive installed and both examples run from it by Ernest's session | 2026-12-20 | *On Ernest 0.15.0*, *The template's v0.15.0*, *The template's v0.15.1*, *Five lines answered by Ernest 0.14.1 and 0.15.0*, *The release 0.3.0's review*, *The release 0.3.0's round* |
 | Milestone 4 | Http 0.4.0 on Ernest 0.16.0 and the template's v0.16.2, its archive checked by Ernest's session, installed and named as a dependency, with both examples run from it | 2026-12-23 | *On Ernest 0.16.0*, *The template's v0.15.2 to v0.16.0*, *Five lines answered by Ernest 0.16.0*, *The known issues read for 0.4.0*, *The release 0.4.0's review*, *The template's v0.16.1*, *The release 0.4.0's round*, *The template's v0.16.2* |
 | Milestone 5 | Http 0.5.0 on Ernest 0.17.0 and the template's v0.17.0, after the first full review of the repository, its archive checked by Ernest's session, installed and named as a dependency, with both examples run from it | 2026-12-28 | *On Ernest 0.17.0*, *The template's v0.17.0*, *The full review of `50a877b`*, and the entries after it to *The release 0.5.0's round* |
+| Milestone 6 | Http 0.6.0 on Ernest 1.0.0 and the template's v1.0.1, a body cut short over TLS answered as an error, its archive checked by Ernest's session, installed and named as a dependency, with both examples run from it | 2026-12-31 | *On Ernest 1.0.0*, and the entries after it to *The release 0.6.0's second round* |

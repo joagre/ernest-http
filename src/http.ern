@@ -636,7 +636,7 @@ fn beginsBlank(bytes : Bytes) : Bool =
 // value of no text yet begins with the fold's, since no value begins with
 // white space.
 fn folded(value : String, text : String) : String =
-    if value == "" then text else value <> " " <> text
+    if value == "" then text else "\{value} \{text}"
 
 // The header without the spaces that folds of no text left at the end of its
 // value, since no value ends with white space.
@@ -1043,19 +1043,15 @@ fn framing(version : Version, fields : List(Header), sender : Sender) : Either(S
     match #(headers(fields, "Transfer-Encoding"), headers(fields, "Content-Length")) {
         #([], lengths) ->
             lengthFraming(lengths, sender)
-      | _ when version.major < 1 || (version.major == 1 && version.minor < 1) -> {
-            let versionName = versionText(version);
-            Left("the head carries Transfer-Encoding under \{versionName}, which has no transfer "
-                     <> "codings")
-        }
+      | _ when version.major < 1 || (version.major == 1 && version.minor < 1) ->
+            Left("the head carries Transfer-Encoding under \{versionText(version)}, which has no "
+                     <> "transfer codings")
       | #(values, []) -> {
             let parts = List.map(values, fn(value) = #(value, partedValue(value)));
             match List.find(parts, fn(#(_, part)) = part.quoteUnended) {
-                Some(#(value, _)) -> {
-                    let shownValue = Io.show(value);
-                    Left("the value of the header Transfer-Encoding, \{shownValue}, holds a "
+                Some(#(value, _)) ->
+                    Left("the value of the header Transfer-Encoding, \{Io.show(value)}, holds a "
                              <> "quoted string that does not end")
-                }
               | None ->
                     codingsFraming(List.flatMap(parts,
                                                 fn(#(_, part)) =
@@ -1071,10 +1067,8 @@ fn framing(version : Version, fields : List(Header), sender : Sender) : Either(S
 // head's that carries no `Transfer-Encoding`.
 fn lengthFraming(lengths : List(String), sender : Sender) : Either(String, Framing) =
     match List.find(lengths, fn(length) = decimal(length) == None) {
-        Some(length) -> {
-            let shownLength = Io.show(length);
-            Left("the Content-Length \{shownLength} is no decimal number")
-        }
+        Some(length) ->
+            Left("the Content-Length \{Io.show(length)} is no decimal number")
       | None ->
             match #(List.unique(List.filterMap(lengths, decimal)), sender) {
                 #([], Client) ->
@@ -1244,7 +1238,7 @@ fn readToClose(reading : BodyReading, bytes : Bytes) : Either(SocketError, #(Byt
 ///
 /// ```ernest
 /// match Http.parseRequest(String.toUtf8("GET /\r\n\r\n"), Http.defaultLimits) {
-///     Left(error) -> "cannot read the request: " <> Http.errorText(error)
+///     Left(error) -> "cannot read the request: \{Http.errorText(error)}"
 ///   | Right(_) -> "read"
 /// }
 /// // => "cannot read the request: malformed"
@@ -1273,7 +1267,7 @@ export fn errorText(error : Error) : String =
 /// A read that met its milliseconds, said after the program's words:
 ///
 /// ```ernest
-/// "cannot read the response: " <> Http.socketErrorText(Http.Socket(Io.Timeout))
+/// "cannot read the response: \{Http.socketErrorText(Http.Socket(Io.Timeout))}"
 /// // => "cannot read the response: timed out"
 /// ```
 ///
@@ -1348,8 +1342,7 @@ fn isNamed(header : Header, lowered : String) : Bool =
 /// ```
 ///
 /// ```ernest
-/// Http.elements([Http.Header(name = "If-None-Match", value = "W/\"a,b\", \"c\"")],
-///               "If-None-Match")
+/// Http.elements([Http.Header(name = "If-None-Match", value = 'W/"a,b", "c"')], "If-None-Match")
 /// // => ["W/\"a,b\"", "\"c\""]
 /// ```
 export fn elements(fields : List(Header), name : String) : List(String) =
@@ -1410,7 +1403,7 @@ fn kept(element : Bytes, size : Int, acc : List(String)) : List(String) = {
 /// ### Examples
 ///
 /// ```ernest
-/// Http.cookies([Http.Header(name = "Cookie", value = "theme=dark; sid=\"a=b\""),
+/// Http.cookies([Http.Header(name = "Cookie", value = 'theme=dark; sid="a=b"'),
 ///               Http.Header(name = "cookie", value = "lang=sv")])
 /// // => [#("theme", "dark"), #("sid", "\"a=b\""), #("lang", "sv")]
 /// ```
@@ -1554,7 +1547,7 @@ export fn target(request : Request) : Option(Uri.Reference) = {
 // an empty authority, since a path that begins with `//` would be read as
 // an authority's start.
 fn originForm(text : String) : Option(Uri.Reference) =
-    match Uri.parse("//" <> String.fromList(encoded(String.toList(text)))) {
+    match Uri.parse("//\{String.fromList(encoded(String.toList(text)))}") {
         Some(Uri.Reference(=path, =query, fragment = None)) ->
             Some(Uri.Reference(scheme = None, authority = None, =path, =query, fragment = None))
       | _ ->
@@ -1582,13 +1575,10 @@ fn pathEncoded(text : String) : String =
                     let #(authority, path) =
                         List.splitWhile(String.toList(afterSlashes),
                                         fn(char) = char != $/ && char != $?);
-                    let encodedRest = String.fromList(authority <> encoded(path));
-                    "\{scheme}://\{encodedRest}"
+                    "\{scheme}://\{String.fromList(authority <> encoded(path))}"
                 }
-              | None -> {
-                    let encodedRest = String.fromList(encoded(String.toList(rest)));
-                    "\{scheme}:\{encodedRest}"
-                }
+              | None ->
+                    "\{scheme}:\{String.fromList(encoded(String.toList(rest)))}"
             }
       | None ->
             text
@@ -1788,9 +1778,7 @@ export fn renderResponse(response : Response, body : Bytes) : Bytes = {
         checkBodiless(status, body)
     else
         checkFraming(version, headers, Server, body);
-    let versionName = versionText(version);
-    let phrase = reason(status);
-    written("\{versionName} \{status} \{phrase}", headers, body)
+    written("\{versionText(version)} \{status} \{reason(status)}", headers, body)
 }
 
 // RFC 9110, section 15: whether a response of the status has no body, a 1xx,
@@ -1846,8 +1834,7 @@ export fn renderRequest(request : Request, body : Bytes) : Bytes = {
     List.forEach(headers, checkHeader);
     let headers = if Bytes.isEmpty(body) then headers else withLength(headers, body);
     checkFraming(version, headers, Client, body);
-    let versionName = versionText(version);
-    written("\{method} \{target} \{versionName}", headers, body)
+    written("\{method} \{target} \{versionText(version)}", headers, body)
 }
 
 // `HTTP/1.1`.
@@ -1877,10 +1864,8 @@ fn written(first : String, headers : List(Header), body : Bytes) : Bytes = {
 fn checkVersion(version : Version) : Unit =
     if isOneDigit(version.major) && isOneDigit(version.minor) then
         Unit
-    else {
-        let versionName = versionText(version);
-        fault("the version \{versionName} is not a digit, a point and a digit")
-    }
+    else
+        fault("the version \{versionText(version)} is not a digit, a point and a digit")
 
 fn isOneDigit(number : Int) : Bool =
     number >= 0 && number <= 9
@@ -1896,10 +1881,9 @@ fn checkStatus(status : Int) : Unit =
 fn checkBodiless(status : Int, body : Bytes) : Unit =
     if Bytes.isEmpty(body) then
         Unit
-    else {
-        let size = Bytes.size(body);
-        fault("a response of status \{status} has no body, and one of size \{size} was given")
-    }
+    else
+        fault("a response of status \{status} has no body, and one of size \{Bytes.size(body)} was "
+                  <> "given")
 
 // design §9, §11: faults the writer, as a program's own error, where a
 // body's reader would refuse the framing of the headers to write, read as the
@@ -1927,10 +1911,8 @@ fn checkFraming(version : Version, headers : List(Header), sender : Sender, body
 fn checkMethod(method : String) : Unit =
     if isToken(String.toUtf8(method)) then
         Unit
-    else {
-        let shownMethod = Io.show(method);
-        fault("the method \{shownMethod} is no token")
-    }
+    else
+        fault("the method \{Io.show(method)} is no token")
 
 // design §11: faults the writer, as a program's own error, where the
 // target would not read back, as `parseRequest` reads it: one that is
@@ -1941,23 +1923,19 @@ fn checkTarget(target : String) : Unit =
         fault("the target is empty")
     else if isTarget(String.toUtf8(target)) then
         Unit
-    else {
-        let shownTarget = Io.show(target);
-        fault("the target \{shownTarget} holds a character outside U+0021 to U+007E")
-    }
+    else
+        fault("the target \{Io.show(target)} holds a character outside U+0021 to U+007E")
 
 // design §11: faults the writer, as a program's own error, where the
 // header would break the head: a name that is no token (RFC 9110, section
 // 5.6.2), or a value holding a carriage return, a line feed or U+0000.
 fn checkHeader(header : Header) : Unit =
-    if !isToken(String.toUtf8(header.name)) then {
-        let shownName = Io.show(header.name);
-        fault("the header name \{shownName} is no token")
-    } else if !isPlainValue(header) then {
-        let shownValue = Io.show(header.value);
-        fault("the value of the header \{header.name}, \{shownValue}, holds a carriage return, a "
-                  <> "line feed or U+0000")
-    } else
+    if !isToken(String.toUtf8(header.name)) then
+        fault("the header name \{Io.show(header.name)} is no token")
+    else if !isPlainValue(header) then
+        fault("the value of the header \{header.name}, \{Io.show(header.value)}, holds a carriage "
+                  <> "return, a line feed or U+0000")
+    else
         Unit
 
 // design §11: whether the header's value holds no carriage return, line
@@ -2004,7 +1982,7 @@ fn isTokenByte(byte : Int) : Bool =
 /// // => #(Some("C\r\nHello, world\r\n"), Some("0\r\n\r\n"))
 /// ```
 export fn chunk(bytes : Bytes) : Bytes =
-    String.toUtf8(Int.toStringBase(Bytes.size(bytes), 16) <> "\r\n")
+    String.toUtf8("\{Int.toStringBase(Bytes.size(bytes), 16)}\r\n")
         <> bytes
         <> String.toUtf8("\r\n")
 
@@ -2085,8 +2063,7 @@ export fn chunk(bytes : Bytes) : Bytes =
 ///         Right(Unit);
 ///     let #(body, _) <- Http.readRequestBody(client, carried, request, 1000000, 10000);
 ///     let #(framing, others) = List.partition(request.headers, isFraming);
-///     let size = Bytes.size(body);
-///     let sized = Http.Header(name = "Content-Length", value = "\{size}");
+///     let sized = Http.Header(name = "Content-Length", value = Int.toString(Bytes.size(body)));
 ///     let headers = if List.isEmpty(framing) then others else others <> [sized];
 ///     Http.writeRequest(server, Http.Request(..request, =headers), body, 5000)
 /// }
@@ -2345,7 +2322,7 @@ export fn date(time : Int) : String = {
     else if civil.year < 0 then
         fault("the time is before the year 0")
     else
-        String.join([String.slice(dayName(civil), 0, 3) <> ",",
+        String.join(["\{String.slice(dayName(civil), 0, 3)},",
                      twoDigits(civil.day),
                      monthName(civil.month),
                      yearText(civil.year),
@@ -2455,7 +2432,7 @@ fn moment(civil : Time.Civil) : #(Int, Int, Int, Int, Int, Int) =
 fn rfc850(time : Int) : String = {
     let civil = Time.toCivil(time);
     let dayMonthYear = [twoDigits(civil.day), monthName(civil.month), twoDigits(civil.year % 100)];
-    String.join([dayName(civil) <> ",", String.join(dayMonthYear, "-"), timeOfDay(civil), "GMT"],
+    String.join(["\{dayName(civil)},", String.join(dayMonthYear, "-"), timeOfDay(civil), "GMT"],
                 " ")
 }
 
@@ -2493,7 +2470,7 @@ fn dayName(civil : Time.Civil) : String =
       | Some(Time.Friday) -> "Friday"
       | Some(Time.Saturday) -> "Saturday"
       | Some(Time.Sunday) -> "Sunday"
-      | None -> fault("the calendar has no day of the week for " <> Io.show(civil))
+      | None -> fault("the calendar has no day of the week for \{Io.show(civil)}")
     }
 
 // The name of the month, 1 to 12, as every caller's `Time.Civil` holds
@@ -2600,9 +2577,7 @@ let namedValues =
               run = fn() = {
                   let lineOfSize =
                       fn(count) =
-                          String.toUtf8("GET /"
-                                            <> String.repeat("a", count - 16)
-                                            <> " HTTP/1.1\r\n\r\n");
+                          String.toUtf8("GET /\{String.repeat('a', count - 16)} HTTP/1.1\r\n\r\n");
                   let response = Response(version = http11, status = 204, headers = []);
                   Test.equal(#(String.fromUtf8(renderResponse(response, <<>>)),
                                Option.isSome(headOf(parseRequest(lineOfSize(8192), defaultLimits))),
@@ -2718,7 +2693,7 @@ fn pathAndQueryOf(text : String) : Option(#(String, Option(String))) =
 let rawCharacters =
     Test.Case(name = "each character RFC 3986 writes in no path and no query is read encoded",
               run = fn() =
-                  Test.equal(List.map(["\"", "<", ">", "[", "\\", "]", "^", "`", "{", "|", "}"],
+                  Test.equal(List.map(['"', "<", ">", "[", "\\", "]", "^", "`", "{", "|", "}"],
                                       fn(char) = pathAndQueryOf("/\{char}?\{char}")),
                              [Some(#("/%22", Some("%22"))),
                               Some(#("/%3C", Some("%3C"))),
@@ -3341,7 +3316,7 @@ let headerCounted =
 let headerCountDefault =
     Test.Case(name = "the default limits let in 100 headers, and refuse the next as it begins",
               run = fn() = {
-                  let head = "GET / HTTP/1.1\r\n" <> String.repeat("X: a\r\n", 100);
+                  let head = "GET / HTTP/1.1\r\n\{String.repeat('X: a\r\n', 100)}";
                   let read =
                       fn(sent) =
                           served([sent],
@@ -3441,7 +3416,7 @@ let nameToken = Test.Case(name = "a header whose name holds U+007F is malformed"
 let delimiters =
     Test.Case(name = "a method or a header's name that holds a delimiter is malformed",
               run = fn() = {
-                  let marks = String.graphemes("\"(),/;<=>?@[\\]{} ");
+                  let marks = String.graphemes('"(),/;<=>?@[\\]{} ');
                   let methods =
                       List.map(":" :: marks, fn(mark : String) = "G\{mark}T / HTTP/1.1\r\n\r\n");
                   let names =
@@ -3537,8 +3512,8 @@ let textsAlone =
     Test.Case(name = "a text kept from a head holds no memory of what was read with it",
               run = fn() = {
                   let read =
-                      "\{keptText} /\{keptText} HTTP/1.1\r\n\{keptText}: \{keptText}\r\n\r\n"
-                          <> beside();
+                      "\{keptText} /\{keptText} HTTP/1.1\r\n"
+                          <> "\{keptText}: \{keptText}\r\n\r\n\{beside()}";
                   let texts = match requestOf(read) {
                       Some(Request(=method, =target, headers = [Header(=name, =value)])) ->
                           [method, target, name, value]
@@ -3648,40 +3623,40 @@ let elementsNamed =
 let elementsQuoted =
     Test.Case(name = "a quoted string keeps its commas, a backslash within it taking what follows",
               run = fn() =
-                  Test.equal(List.map(["\"a, b\", c",
-                                       "W/\"a,b\", \"c\"",
-                                       "\"a\\\", b\", c",
-                                       "\"a\\\\\", b",
-                                       "\"a\"b, c"],
+                  Test.equal(List.map(['"a, b", c',
+                                       'W/"a,b", "c"',
+                                       '"a\\", b", c',
+                                       '"a\\\\", b',
+                                       '"a"b, c'],
                                       elementsOf),
-                             [["\"a, b\"", "c"],
-                              ["W/\"a,b\"", "\"c\""],
-                              ["\"a\\\", b\"", "c"],
-                              ["\"a\\\\\"", "b"],
-                              ["\"a\"b", "c"]]))
+                             [['"a, b"', "c"],
+                              ['W/"a,b"', '"c"'],
+                              ['"a\\", b"', "c"],
+                              ['"a\\\\"', "b"],
+                              ['"a"b', "c"]]))
 
 // design §7
 let quoteUnended =
     Test.Case(name = "a quoted string that does not end runs to its value's end, and no further",
               run = fn() =
-                  Test.equal(elements([Header(name = "X", value = "a, \"b, c"),
+                  Test.equal(elements([Header(name = "X", value = 'a, "b, c'),
                                        Header(name = "X", value = "d, e"),
-                                       Header(name = "X", value = "\"f\\"),
-                                       Header(name = "X", value = "g, \"h \t")],
+                                       Header(name = "X", value = '"f\\'),
+                                       Header(name = "X", value = 'g, "h \t')],
                                       "X"),
-                             ["a", "\"b, c", "d", "e", "\"f\\", "g", "\"h"]))
+                             ["a", '"b, c', "d", "e", '"f\\', "g", '"h']))
 
 // design §7
 let onlyQuotesKeep =
     Test.Case(name = "only a quoted string keeps a comma: no backslash, comment or URI's brackets",
               run = fn() =
                   Test.equal(List.map(["a\\,b",
-                                       "a\\\"b, c",
+                                       'a\\"b, c',
                                        "1.1 proxy (Apache, 1.1)",
                                        "<http://a/b,c>; rel=next"],
                                       elementsOf),
                              [["a\\", "b"],
-                              ["a\\\"b, c"],
+                              ['a\\"b, c'],
                               ["1.1 proxy (Apache", "1.1)"],
                               ["<http://a/b", "c>; rel=next"]]))
 
@@ -3722,12 +3697,12 @@ let cookieParts =
               run = fn() =
                   Test.equal(cookies([Header(name = "Cookie",
                                              value = " a = 1 ;b=x=y;  ; flag ;=2; = 3;e= x y "
-                                                 <> ";\tf=\u{A0}z\t;c=\"q;\";d= ")]),
+                                                 <> ';\tf=\u{A0}z\t;c="q;";d= ')]),
                              [#("a", "1"),
                               #("b", "x=y"),
                               #("e", "x y"),
                               #("f", "\u{A0}z"),
-                              #("c", "\"q"),
+                              #("c", '"q'),
                               #("d", "")]))
 
 // design §7: a mark, a joiner or a variation selector makes one grapheme with
@@ -3794,16 +3769,15 @@ let rendered =
 let renderFaults =
     Test.Case(name = "a header, a method, a target or a status a reader refuses faults its writer",
               run = fn() = {
-                  let noToken = fn(name) = {
-                      let shownName = Io.show(name);
-                      #(Header(=name, value = "a"), "the header name \{shownName} is no token")
-                  };
-                  let broken = fn(value) = {
-                      let shownValue = Io.show(value);
-                      #(Header(name = "X", =value),
-                        "the value of the header X, \{shownValue}, holds a carriage return, a line "
-                            <> "feed or U+0000")
-                  };
+                  let noToken =
+                      fn(name) =
+                          #(Header(=name, value = "a"),
+                            "the header name \{Io.show(name)} is no token");
+                  let broken =
+                      fn(value) =
+                          #(Header(name = "X", =value),
+                            "the value of the header X, \{Io.show(value)}, holds a carriage "
+                                <> "return, a line feed or U+0000");
                   let headerFaults =
                       List.flatMap(List.map(["X Y", "", "X:", "X: a", "X\u{7f}", "X\u{e9}"],
                                             noToken)
@@ -3817,21 +3791,20 @@ let renderFaults =
                                        [#(fn() = renderRequest(asked(headers), <<>>), cause),
                                         #(fn() = renderResponse(answered(headers), <<>>), cause)]
                                    });
-                  let methodFaults = List.map(["GE T", "GET(", ""], fn(method) = {
-                      let shownMethod = Io.show(method);
-                      #(fn() = renderRequest(Request(..asked([]), =method), <<>>),
-                        "the method \{shownMethod} is no token")
-                  });
+                  let methodFaults =
+                      List.map(["GE T", "GET(", ""],
+                               fn(method) =
+                                   #(fn() = renderRequest(Request(..asked([]), =method), <<>>),
+                                     "the method \{Io.show(method)} is no token"));
                   let withTarget =
                       fn(target) = fn() = renderRequest(Request(..asked([]), =target), <<>>);
                   let targetFaults =
                       [#(withTarget(""), "the target is empty")]
-                          <> List.map(["/a\r\nb", "/a b", "/a\u{7f}", "/caf\u{e9}"], fn(text) = {
-                              let shownTarget = Io.show(text);
-                              #(withTarget(text),
-                                "the target \{shownTarget} holds a character outside U+0021 to "
-                                    <> "U+007E")
-                          });
+                          <> List.map(["/a\r\nb", "/a b", "/a\u{7f}", "/caf\u{e9}"],
+                                      fn(text) =
+                                          #(withTarget(text),
+                                            "the target \{Io.show(text)} holds a character outside "
+                                                <> "U+0021 to U+007E"));
                   let statusFaults =
                       List.map([1000, 99, -1],
                                fn(status) =
@@ -3922,7 +3895,8 @@ let chunkedBodyFaults =
 // headers, fault their writer. A body of that length and a shorter one, whose
 // rest `writeBody` may write, are written, and so is one given with a 205.
 let unfitBodyFaults =
-    Test.Case(name = "a body that does not fit its head faults its writer, and a shorter is written",
+    Test.Case(name = "a body that does not fit its head faults its writer, and a shorter is "
+                  <> "written",
               run = fn() = {
                   let request =
                       fn(headers, body) = renderRequest(asked(headers), String.toUtf8(body));
@@ -3975,15 +3949,15 @@ let framingFaults =
                   let response = fn(headers) = fn() = renderResponse(answered(headers), <<>>);
                   let both = transferCoded(["chunked"]) <> sized("5");
                   let refused =
-                      [#(sized("abc"), "the Content-Length \"abc\" is no decimal number"),
+                      [#(sized("abc"), 'the Content-Length "abc" is no decimal number'),
                        #(sized("1") <> sized("01") <> sized("2"),
                          "the head's Content-Length headers name different numbers, 1 and 2"),
                        #(both, "the head carries both Transfer-Encoding and Content-Length"),
                        #(transferCoded(["chunked", "gzip, Chunked"]),
                          "the head's Transfer-Encoding names chunked more than once"),
-                       #(transferCoded(["gzip", "\"chunked"]),
-                         "the value of the header Transfer-Encoding, \"\\\"chunked\", holds a "
-                             <> "quoted string that does not end")];
+                       #(transferCoded(["gzip", '"chunked']),
+                         'the value of the header Transfer-Encoding, "\\"chunked", holds a quoted '
+                             <> "string that does not end")];
                   let version = Version(major = 1, minor = 0);
                   let below11 =
                       "the head carries Transfer-Encoding under HTTP/1.0, which has no transfer "
@@ -4013,11 +3987,12 @@ let framingFaults =
                                                         String.toUtf8("x"))],
                                         String.fromUtf8)),
                              #(List.repeat(Test.Passed, List.size(faults)),
-                               [Some("HTTP/1.1 204 No Content\r\nTransfer-Encoding: chunked\r\n"
+                               [Some("HTTP/1.1 204 No Content\r\n"
+                                         <> "Transfer-Encoding: chunked\r\n"
                                          <> "Content-Length: 5\r\n\r\n"),
                                 Some("HTTP/1.1 304 Not Modified\r\n"
-                                         <> "Transfer-Encoding: chunked\r\nContent-Length: 5\r\n"
-                                         <> "\r\n"),
+                                         <> "Transfer-Encoding: chunked\r\n"
+                                         <> "Content-Length: 5\r\n\r\n"),
                                 Some("HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip\r\n\r\nx")]))
               })
 
@@ -4718,7 +4693,7 @@ let bodyInNoTime =
                                     StaysOpen,
                                     fn(socket) =
                                         [readResponseBody(socket,
-                                                          String.toUtf8(helloBody <> "GET"),
+                                                          String.toUtf8("\{helloBody}GET"),
                                                           response,
                                                           51,
                                                           0)]
@@ -4755,7 +4730,7 @@ let chunkedBody =
     Test.Case(name = "a chunked body is decoded, its extensions and its trailers dropped",
               run = fn() = {
                   let chunked = [Header(name = "Transfer-Encoding", value = "gzip, Chunked")];
-                  let first = "4;name=value\r\nWiki\r\n6 ; a=\"b\"\r\npedia \r\n";
+                  let first = '4;name=value\r\nWiki\r\n6 ; a="b"\r\npedia \r\n';
                   let second =
                       "E\r\nin \r\n\r\nchunks.\r\n0;last\r\nExpires: never\r\nX: y\r\n\r\nGET";
                   Test.equal(served([first, second],
@@ -4778,7 +4753,11 @@ let everyBodySplit =
                   // a chunk of 0x1A bytes, 26, with an extension, a chunk of 4, and
                   // a trailer
                   let chunked =
-                      "1A;name=value\r\nabcdefghijklmnopqrstuvwxyz\r\n4\r\nWiki\r\n0\r\n"
+                      "1A;name=value\r\n"
+                          <> "abcdefghijklmnopqrstuvwxyz\r\n"
+                          <> "4\r\n"
+                          <> "Wiki\r\n"
+                          <> "0\r\n"
                           <> "Expires: never\r\n\r\n";
                   // the counts of the framed bytes carried at which the request's
                   // body is not read as `body` with `rest` after it
@@ -4849,7 +4828,7 @@ let chunkWritten =
               run = fn() =
                   Test.equal(List.map([String.repeat("a", 26), "Wiki", ""],
                                       fn(text) = String.fromUtf8(chunk(String.toUtf8(text)))),
-                             [Some("1A\r\n" <> String.repeat("a", 26) <> "\r\n"),
+                             [Some("1A\r\n\{String.repeat('a', 26)}\r\n"),
                               Some("4\r\nWiki\r\n"),
                               Some("0\r\n\r\n")]))
 
@@ -4975,10 +4954,10 @@ let codingsQuoted =
                   Test.equal(served([],
                                     StaysOpen,
                                     fn(socket) =
-                                        List.map([transferCoded(["gzip;x=\"a, chunked"]),
-                                                  transferCoded(["gzip;x=\"a,b\", chunked"]),
-                                                  transferCoded(["gzip;x=\"a\\\", b\", chunked"]),
-                                                  transferCoded(["\"a\\\", chunked"])],
+                                        List.map([transferCoded(['gzip;x="a, chunked']),
+                                                  transferCoded(['gzip;x="a,b", chunked']),
+                                                  transferCoded(['gzip;x="a\\", b", chunked']),
+                                                  transferCoded(['"a\\", chunked'])],
                                                  fn(headers) =
                                                      framedBodies(socket, http11, headers))),
                              Right([#(malformed, malformed),
@@ -4995,8 +4974,8 @@ let quoteOpenRefused =
                   Test.equal(served([],
                                     StaysOpen,
                                     fn(socket) =
-                                        List.map([transferCoded(["\"x", "chunked"]),
-                                                  transferCoded(["chunked", "\"x"])],
+                                        List.map([transferCoded(['"x', "chunked"]),
+                                                  transferCoded(["chunked", '"x'])],
                                                  fn(headers) =
                                                      framedBodies(socket, http11, headers))),
                              Right(List.repeat(#(malformed, malformed), 2)))
@@ -5032,10 +5011,10 @@ let longSizes =
               run = fn() = {
                   let many = fn(digit) = String.repeat(digit, 300);
                   let lines =
-                      [many("0") <> "5\r\nhello\r\n0\r\n\r\nrest",
-                       many("f") <> "\r\n",
-                       "1" <> many("0") <> "\r\n",
-                       many("f") <> "g\r\n",
+                      ["\{many('0')}5\r\nhello\r\n0\r\n\r\nrest",
+                       "\{many('f')}\r\n",
+                       "1\{many('0')}\r\n",
+                       "\{many('f')}g\r\n",
                        many("f")];
                   Test.equal(List.map(lines,
                                       fn(text) = bodyOf(transferCoded(["chunked"]), text, 1000)),
@@ -5075,7 +5054,7 @@ let bodiesAlone =
 let sizeInItsTime =
     Test.Case(name = "a chunk's size of 400,000 digits is refused in the time its bytes take",
               run = fn() = {
-                  let line = String.repeat("f", 400000) <> "\r\n";
+                  let line = "\{String.repeat('f', 400000)}\r\n";
                   let began = Clock.monotonic();
                   let answer = bodyOf(transferCoded(["chunked"]), line, 1000000);
                   Test.equal(#(answer, Clock.monotonic() - began < 3000),
@@ -5126,7 +5105,7 @@ let bodilessStatuses =
                                         List.map([204, 304, 101, 100, 199],
                                                  fn(status) = read(socket, sized("5"), status))
                                             <> [read(socket,
-                                                     transferCoded(["\"x", "chunked"]),
+                                                     transferCoded(['"x', "chunked"]),
                                                      204)]),
                              Right(List.repeat(Right(#(<<>>, String.toUtf8("abc"))), 6)))
               })
@@ -5307,8 +5286,8 @@ let headReadsNoBody =
 let bodyReadsNoLine = Test.Case(name = "a body's read meets no limit of a head's", run = fn() = {
     let line = String.repeat("a", 20000);
     let chunked = transferCoded(["chunked"]);
-    let extended = "1;" <> String.repeat("e", 20000) <> "\r\na\r\n0\r\n\r\nrest";
-    let trailed = "1\r\na\r\n0\r\nX: " <> String.repeat("y", 70000) <> "\r\n\r\nrest";
+    let extended = "1;\{String.repeat('e', 20000)}\r\na\r\n0\r\n\r\nrest";
+    let trailed = "1\r\na\r\n0\r\nX: \{String.repeat('y', 70000)}\r\n\r\nrest";
     Test.equal(served([],
                       StaysOpen,
                       fn(socket) =
@@ -5836,7 +5815,7 @@ let writeFaults =
                                                         Request(..asked([]), method = ""),
                                                         <<>>,
                                                         1000),
-                                       "the method \"\" is no token"),
+                                       'the method "" is no token'),
                            Test.faults(fn() =
                                            writeResponse(server,
                                                          Response(..answered([]),
@@ -5892,7 +5871,7 @@ let writtenMalformed =
                                   sized("1") <> sized("2"),
                                   chunked <> sized("5"),
                                   chunked <> chunked,
-                                  transferCoded(["gzip;x=\"a, chunked"])];
+                                  transferCoded(['gzip;x="a, chunked'])];
                       let version = Version(major = 1, minor = 0);
                       let requests =
                           List.map(refused, asked)

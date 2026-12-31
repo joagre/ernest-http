@@ -128,18 +128,15 @@ fn fetchAndPrint(url : String, caFile : Path) : Unit =
 fn serveAndFetch(path : Path) : Either(String, Unit) = {
     let listener <-
         Either.mapLeft(Tcp.listen("127.0.0.1", 0),
-                       fn(error) = "cannot listen: " <> Io.errorText(error));
-    let port <- Either.mapLeft(Tcp.port(listener), fn(error) = "no port: " <> Io.errorText(error));
+                       fn(error) = "cannot listen: \{Io.errorText(error)}");
+    let port <- Either.mapLeft(Tcp.port(listener), fn(error) = "no port: \{Io.errorText(error)}");
     let _ = spawn(fn() = serveDocument(listener));
     let fetched = fetchApart("http://127.0.0.1:\{port}/document.json", None);
     Tcp.closeListener(listener);
     let #(response, body) <- fetched;
     let lines <- report(response, body);
-    Either.mapLeft(Fs.write(path, String.toUtf8(String.join(lines, "\n") <> "\n"), 10000),
-                   fn(error) = {
-                       let errorText = Io.errorText(error);
-                       "cannot write \{path}: \{errorText}"
-                   })
+    Either.mapLeft(Fs.write(path, String.toUtf8("\{String.join(lines, '\n')}\n"), 10000),
+                   fn(error) = "cannot write \{path}: \{Io.errorText(error)}")
 }
 
 //
@@ -178,9 +175,9 @@ fn sendDocument(socket : Address(Tcp.SocketMsg)) : Either(Http.SocketError, Unit
 // The document the server sends, in the chunks it sends it in, each cut
 // within a member, which the client's read joins again.
 let documentChunks : List(String) =
-    ["{\"title\": \"A small document\", \"count\": 3, \"ra",
-     "tio\": 0.75, \"draft\": false, \"tags\": [\"json\", \"http\", ",
-     "\"chunked\"], \"author\": {\"name\": \"Ada\", \"id\": 7}}"]
+    ['{"title": "A small document", "count": 3, "ra',
+     'tio": 0.75, "draft": false, "tags": ["json", "http", ',
+     '"chunked"], "author": {"name": "Ada", "id": 7}}']
 
 //
 // The request and the response
@@ -191,7 +188,7 @@ let documentChunks : List(String) =
 fn fetchApart(url : String, caFile : Option(Path)) : Either(String, #(Http.Response, Bytes)) =
     match Process.run(fn() = fetch(url, caFile)) {
         Right(fetched) -> fetched
-      | Left(reason) -> Left("the fetch ended, " <> Io.show(reason))
+      | Left(reason) -> Left("the fetch ended, \{Io.show(reason)}")
     }
 
 // The response to a GET of the URL, and its body. Nothing here closes the
@@ -211,17 +208,17 @@ fn fetch(url : String, caFile : Option(Path)) : Either(String, #(Http.Response, 
                                 Http.Header(name = "Connection", value = "close")]);
     let _ <-
         Either.mapLeft(Http.writeRequest(socket, request, <<>>, 10000),
-                       fn(error) = "cannot send the request: " <> socketErrorText(error));
+                       fn(error) = "cannot send the request: \{socketErrorText(error)}");
     let #(response, carried) <-
         Either.mapLeft(finalResponse(socket, <<>>, mostInterim, Clock.monotonic() + 10000),
-                       fn(error) = "cannot read the response's head: " <> socketErrorText(error));
+                       fn(error) = "cannot read the response's head: \{socketErrorText(error)}");
     let _ <- if response.status < 200 then
         Left("the server sent no final response")
     else
         Right(Unit);
     let #(body, _) <-
         Either.mapLeft(Http.readResponseBody(socket, carried, response, bodyLimit, 30000),
-                       fn(error) = "cannot read the response's body: " <> socketErrorText(error));
+                       fn(error) = "cannot read the response's body: \{socketErrorText(error)}");
     Right(#(response, body))
 }
 
@@ -271,7 +268,7 @@ fn connect(target : Target, caFile : Option(Path)) : Either(String, Address(Tcp.
 // the host and the port as the URL names them (RFC 9110 §7.2). A URL's
 // scheme is read in any case (RFC 3986 §3.1).
 fn targetOf(url : String) : Either(String, Target) = {
-    let reference <- Either.fromOption(Uri.parse(url), "not a URL: " <> Io.show(url));
+    let reference <- Either.fromOption(Uri.parse(url), "not a URL: \{Io.show(url)}");
     let transport = Option.andThen(reference.scheme, transportOf);
     match #(transport, reference.authority) {
         #(Some(found), Some(Uri.Authority(userinfo = None, =host, =port))) when host != "" -> {
@@ -336,9 +333,9 @@ fn summary(response : Http.Response, body : Bytes) : List(String) = {
         Some(text) -> Io.show(text)
       | None -> "none"
     };
-    ["status: " <> statusText(response.status),
+    ["status: \{statusText(response.status)}",
      "content type: \{contentType}",
-     "body: " <> counted(Bytes.size(body), "byte")]
+     "body: \{counted(Bytes.size(body), 'byte')}"]
 }
 
 // The shape of the JSON value the body holds, or the failure where the
@@ -347,7 +344,7 @@ fn bodyShape(body : Bytes) : Either(String, List(String)) = {
     let text <- Either.fromOption(String.fromUtf8(body), "the body is not UTF-8 text");
     let value <-
         Either.mapLeft(Json.parse(text),
-                       fn(error) = "cannot read the body as JSON: " <> Json.errorText(error));
+                       fn(error) = "cannot read the body as JSON: \{Json.errorText(error)}");
     Right(shape(value))
 }
 
@@ -364,23 +361,23 @@ fn statusText(status : Int) : String =
 fn shape(value : Json.Value) : List(String) =
     match value {
         Json.Object(members) ->
-            ("an object of " <> counted(Map.size(members), "member") <> ":")
+            "an object of \{counted(Map.size(members), 'member')}:"
                 :: List.map(List.sortBy(Map.toList(members), fn(#(name, _)) = name),
-                            fn(#(name, member)) = "  " <> Io.show(name) <> ": " <> kind(member))
+                            fn(#(name, member)) = "  \{Io.show(name)}: \{kind(member)}")
       | Json.Array(elements) ->
-            ("an array of " <> counted(List.size(elements), "element") <> ", of kinds:")
+            "an array of \{counted(List.size(elements), 'element')}, of kinds:"
                 :: List.map(List.unique(List.map(elements, kindName)), fn(name) = "  \{name}")
       | Json.Text(text) ->
-            [kindName(value) <> ": " <> Io.show(text)]
+            ["\{kindName(value)}: \{Io.show(text)}"]
       | scalar ->
-            [kindName(scalar) <> ": " <> Json.encode(scalar)]
+            ["\{kindName(scalar)}: \{Json.encode(scalar)}"]
     }
 
 // The value's kind, an object's and an array's with their sizes.
 fn kind(value : Json.Value) : String =
     match value {
-        Json.Object(members) -> "object of " <> counted(Map.size(members), "member")
-      | Json.Array(elements) -> "array of " <> counted(List.size(elements), "element")
+        Json.Object(members) -> "object of \{counted(Map.size(members), 'member')}"
+      | Json.Array(elements) -> "array of \{counted(List.size(elements), 'element')}"
       | scalar -> kindName(scalar)
     }
 
@@ -418,10 +415,8 @@ fn connectErrorText(error : Io.Error, target : Target) : String =
     }
 
 // What the dial, or the handshake over TLS, met.
-fn dialErrorText(error : Io.Error, target : Target) : String = {
-    let errorText = errorText(error);
-    "cannot connect to \{target.authority}: \{errorText}"
-}
+fn dialErrorText(error : Io.Error, target : Target) : String =
+    "cannot connect to \{target.authority}: \{errorText(error)}"
 
 fn socketErrorText(error : Http.SocketError) : String =
     match error {

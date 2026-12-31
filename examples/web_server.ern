@@ -125,22 +125,19 @@ fn serve() : Either(String, Unit) = {
 fn serveAndVisit(path : Path) : Either(String, Unit) = {
     let sessions = spawn(fn() = sessionStore());
     let listener <- listen(0);
-    let port <- Either.mapLeft(Tcp.port(listener), fn(error) = "no port: " <> Io.errorText(error));
+    let port <- Either.mapLeft(Tcp.port(listener), fn(error) = "no port: \{Io.errorText(error)}");
     let _ = spawn(fn() = finish(acceptor(sessions, listener)));
     let visited = visits(port);
     Tcp.closeListener(listener);
     let lines <- visited;
-    Either.mapLeft(Fs.write(path, String.toUtf8(String.join(lines, "\n") <> "\n"), 5000),
-                   fn(error) = {
-                       let errorText = Io.errorText(error);
-                       "cannot write \{path}: \{errorText}"
-                   })
+    Either.mapLeft(Fs.write(path, String.toUtf8("\{String.join(lines, '\n')}\n"), 5000),
+                   fn(error) = "cannot write \{path}: \{Io.errorText(error)}")
 }
 
 // A listener on the loopback at the port, or at one the system gives for 0.
 fn listen(port : Int) : Either(String, Address(Tcp.ListenerMsg)) =
     Either.mapLeft(Tcp.listen("127.0.0.1", port),
-                   fn(error) = "cannot listen: " <> Io.errorText(error))
+                   fn(error) = "cannot listen: \{Io.errorText(error)}")
 
 //
 // Processes
@@ -194,14 +191,14 @@ fn acceptor(sessions : Address(SessionMsg),
             acceptor(sessions, listener)
         }
       | Left(Io.AtLimit(_) as error) -> {
-            Io.log("cannot accept: " <> Io.errorText(error));
+            Io.log("cannot accept: \{Io.errorText(error)}");
             Clock.sleep(1000);
             acceptor(sessions, listener)
         }
       | Left(Io.Closed) ->
             Right(Unit)
       | Left(error) ->
-            Left("cannot accept: " <> Io.errorText(error))
+            Left("cannot accept: \{Io.errorText(error)}")
     }
 
 // One process per connection: reads a request, writes a response, closes.
@@ -287,7 +284,7 @@ fn cookiePair(setCookie : String) : String =
 fn visit(port : Int, cookie : Option(String)) : Either(String, #(Http.Response, Bytes)) = {
     let socket <-
         Either.mapLeft(Tcp.connect("127.0.0.1", port, 5000),
-                       fn(error) = "cannot connect: " <> Io.errorText(error));
+                       fn(error) = "cannot connect: \{Io.errorText(error)}");
     let cookieHeaders = match cookie {
         Some(pair) -> [Http.Header(name = "Cookie", value = pair)]
       | None -> []
@@ -309,15 +306,15 @@ fn exchange(socket : Address(Tcp.SocketMsg),
             request : Http.Request) : Either(String, #(Http.Response, Bytes)) = {
     let _ <-
         Either.mapLeft(Http.writeRequest(socket, request, <<>>, 5000),
-                       fn(error) = "cannot send the request: " <> Http.socketErrorText(error));
+                       fn(error) = "cannot send the request: \{Http.socketErrorText(error)}");
     let #(response, carried) <-
         Either.mapLeft(Http.readResponse(socket, <<>>, Http.defaultLimits, 5000),
                        fn(error) =
-                           "cannot read the response's head: " <> Http.socketErrorText(error));
+                           "cannot read the response's head: \{Http.socketErrorText(error)}");
     let #(body, _) <-
         Either.mapLeft(Http.readResponseBody(socket, carried, response, 65536, 5000),
                        fn(error) =
-                           "cannot read the response's body: " <> Http.socketErrorText(error));
+                           "cannot read the response's body: \{Http.socketErrorText(error)}");
     Right(#(response, body))
 }
 
@@ -325,8 +322,7 @@ fn exchange(socket : Address(Tcp.SocketMsg),
 fn visitLine(response : Http.Response, body : Bytes) : Either(String, String) = {
     let text <- Either.fromOption(String.fromUtf8(body), "the body is not UTF-8 text");
     let status = response.status;
-    let phrase = Http.reason(status);
-    Right("\{status} \{phrase}: \{text}")
+    Right("\{status} \{Http.reason(status)}: \{text}")
 }
 
 //
@@ -362,10 +358,9 @@ fn closingHeaders() : List(Http.Header) =
 // The header that sets the session's cookie, for every path. `HttpOnly` hides
 // it from a page's scripts, and `SameSite=Lax` keeps it from what another
 // site's page sends, but for a link followed. A server over TLS adds `Secure`.
-fn sessionCookie(id : SessionId) : Http.Header = {
-    let text = sessionIdText(id);
-    Http.Header(name = "Set-Cookie", value = "sid=\{text}; Path=/; HttpOnly; SameSite=Lax")
-}
+fn sessionCookie(id : SessionId) : Http.Header =
+    Http.Header(name = "Set-Cookie",
+                value = "sid=\{sessionIdText(id)}; Path=/; HttpOnly; SameSite=Lax")
 
 // Sixteen bytes from the host's strong random source.
 fn freshSessionId() : SessionId =

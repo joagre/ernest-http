@@ -499,3 +499,11 @@ It was tried with `fetch` against a server over TLS. It reads a body to the clos
 ## Two lines answered by Ernest 1.0.0
 
 *2026-12-31.* Ernest 1.0.0 closes ernest-language/ernest#163 and #166, and their lines of `language_feedback.md` go, each answer tried on the installation. #163: `ern test --case text` runs the cases whose name holds the text, counts those it passed over, and ends with status 1 where no name holds it. #166: a string literal in a `utf8` segment stands for its characters, and the program in the issue builds and answers as it asked. #170 stays open. Ernest moved it from 0.18.0 to 1.1.0, since OTP does not yet send a closing alert for one direction alone (erlang/otp#12302).
+
+## The style of Ernest 1.0.0
+
+*2026-12-31.* The module, its examples and the README's example follow the `guide/style.md` of 1.0.0, which changed with what a hole may hold. A value joined to a string stands in a hole of it, a value bound only to be read in a hole stands there too, and a string that holds a `"` and no `'` stands between single quotes. No text that a function answers changed: the requoted strings were compared with the old ones, and the examples write the same bytes. `folded` now joins each fold of a header by an interpolation. A header of 160,000 folds takes 114 ms, as before, and the time still grows with the bytes.
+
+The guide leaves two things open, which go to Ernest as feedback: whether an `if` whose branch is an interpolation is bound before the string, and what gives way where a text too long for its line can only be split so that a hole stands alone. The module keeps what it had in both.
+
+The known issue on `make format` under an `ern` before 0.16.0 goes. Such an `ern` could lay out a module that it could read, and each of Http's now holds a character or a hole that it cannot. 0.13.0, 0.14.0 and 0.15.0 were run on a copy, refuse all four modules and change none. The template keeps its line, true of a copy whose modules hold neither.

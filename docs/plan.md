@@ -6,7 +6,11 @@ Read *Where we are* first, then the milestones to come, in order; the table of m
 
 ## Where we are
 
-Begun from `ernest-template` at `v0.12.5` and brought to `v1.0.1`, with the library `Http` as Ernest 0.12.0 shipped it, which Ernest 0.13.0 drops; this repository holds it as the package `http`, its design and its tests its own. Its last release is 0.6.0, 2026-12-31, on Ernest 1.0.0, the floor `package.conf` names, whose archive and checksum stand on the repository's releases page for ernest-httpd's manifest to name. No milestone is open.
+Begun from `ernest-template` at `v0.12.5` and brought to `v1.0.1`, with the library `Http` as Ernest 0.12.0 shipped it, which Ernest 0.13.0 drops; this repository holds it as the package `http`, its design and its tests its own. Its last release is 0.6.0, 2026-12-31, on Ernest 1.0.0, the floor `package.conf` names, whose archive and checksum stand on the repository's releases page for ernest-httpd's manifest to name. Milestone 7 is open.
+
+## Milestone 7: a body read in pieces
+
+1. **The proposal is discussed**, [`body_in_pieces`](proposals/body_in_pieces/README.md). Three decisions wait for the user: whether `limit` stays required for a stream that never ends, whether a timeout ends the body, and the names. Nothing is built until the user says that the proposal is ready.
 
 ## Milestones
 

@@ -469,3 +469,33 @@ The floor stays at 0.17.0, since Http needs nothing of the patch. The holes it c
 ## The next release waits for Ernest 0.18.0
 
 *2026-12-29.* What stands unreleased since 0.5.0 is the warning on a body that runs to the close and two changes to `make`. None changes what the module does, so no release is made for them alone, and the next one comes after Ernest 0.18.0. Until then the warning is read in this repository, and in Ernest's advisory GHSA-f9v9-rhgj-4x46. A defect that a user of 0.5.0 meets would change this.
+
+## On Ernest 1.0.0
+
+*2026-12-31.* Ernest 1.0.0 is published, after 0.17.2, and there is no 0.18.0. Http rises to it by need: 0.5.0 does not build under it, and what is written for it builds under no earlier release. It is built with the one installation of 1.0.0 that every project shares, whose archive's checksum is the one on Ernest's release page. A risen floor makes the next release a minor, 0.6.0. The user set aside 1.0.0 as its number: a package promises from its 1.0.0 on to keep every name it exports, and to add no constructor to a type that a program can match (report §11.9), and Http's names have not settled.
+
+A character is written `$a`, and `'a'` is a string. The module and its examples held 66 on 34 lines, all changed in one pass, since 25 of them stood in `utf8` segments, where the old form builds as a string and nothing refuses it. A run of such segments is now one string, `<<"HTTP/":utf8, major, ".":utf8, minor>>`. A string is written there for one character too, so that a segment of text has one form (principle 2).
+
+What 1.0.0 changes without a refusal was searched for. `Io.show` is given no `Char`, no module but `Http` is named that a file beside it could take, no `use` stands alone, and every doc example that shows a value ends in it. What is left is `Truncated`, the next entry's.
+
+## A body cut short over TLS is an error
+
+*2026-12-31.* *A body to the close may be cut short* said what would change it: a `Tcp.read` that tells an end without the closing alert. Ernest 1.0.0 has one, and answers `Truncated` where it answered `Closed` (report Appendix E.18). `readToClose` takes `Closed` alone for the body's end, so under 1.0.0 a body to the close whose connection ends without the alert is `Left(Socket(Truncated))`.
+
+**The other way** was to take `Truncated` for the end too. Some servers never send the alert, though RFC 9112, section 9.8 says that they must, and a client gets no such body from them now. `fetch` printed such a server's document under 0.17.2, and now ends with `cannot read the response's body: truncated`. But the reader would then know that a body may be cut and answer it as whole, and principle 3 decided against it: a failure is visible. The same section counts such a response as complete only once the alert has come, and warns that treating it otherwise exposes a client to attack. The user decided it so.
+
+**What was left out.** The `Left` answers none of the body's bytes, as every `Left` of a reader does (§8). A program that wants what came from a server without the alert reads the socket with `Tcp.read` after the head. No function is added for it, since nobody has asked for one.
+
+The rule touches only a body that neither `Content-Length` nor the chunked coding frames. Over TCP nothing tells the two ends apart, and the warning stands there. A framed body or a head that the connection cuts over TLS is `Truncated` where it was `Closed`, an error as before. A server meets it from a client that leaves without the alert, as `wget` does, and the note says so.
+
+It was tried with `fetch` against a server over TLS. It reads a body to the close that the alert ends, refuses one that no alert ends, and reads one that no alert ends under a `Content-Length`.
+
+## The template's v1.0.1
+
+*2026-12-31.* The repository takes `ernest-template`'s v1.0.0 and v1.0.1 at once. `docs/build.md` and `tools/docs.ern` come whole, `CLAUDE.md` but for its title and the sentence under it, and the Makefile but for its variables. `docs/agents.md`, `docs/full_review.md`, `docs/release.md` and `docs/writing.md` did not change. In `CLAUDE.md` one sentence is new, on which releases of Ernest may refuse the program: those of a higher major number, since Ernest is past its 1.0. The user agreed to it.
+
+`make release` now has `ern unpack` take the archive it wrote, and removes one that is refused. `make` takes an `ERN` that begins with `~`, which zsh and dash leave as it is. In Http's own files, the README's *Building* takes the tag's sentence on later releases, and the defect form's placeholder is `ern 1.0.0, OTP 29`. The tags add no known issue. No principle decided it: the template's files come whole.
+
+## Two lines answered by Ernest 1.0.0
+
+*2026-12-31.* Ernest 1.0.0 closes ernest-language/ernest#163 and #166, and their lines of `language_feedback.md` go, each answer tried on the installation. #163: `ern test --case text` runs the cases whose name holds the text, counts those it passed over, and ends with status 1 where no name holds it. #166: a string literal in a `utf8` segment stands for its characters, and the program in the issue builds and answers as it asked. #170 stays open. Ernest moved it from 0.18.0 to 1.1.0, since OTP does not yet send a closing alert for one direction alone (erlang/otp#12302).

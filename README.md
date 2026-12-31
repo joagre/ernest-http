@@ -37,12 +37,12 @@ A program with no `package.conf` finds `Http` once `ern install http-<version>.t
 A program with a `package.conf` does not look there, and names the package in its manifest:
 
 1. Put the archive at `lib/http-<version>.tar.gz`, since `ern unpack` downloads nothing.
-2. Name the package among the manifest's `packages`, as below. `sha256` is the first word of the archive's `.sha256`. `ernest` is the least release your own program needs, `0.17.0` or a later one.
+2. Name the package among the manifest's `packages`, as below. `sha256` is the first word of the archive's `.sha256`. `ernest` is the least release your own program needs, `1.0.0` or a later one.
 3. Run `ern unpack`, which unpacks the archive under `lib/` (report §11.9), then `ern build src`, and `ern run build/<module>.erc` for the module of your `main`.
 
 ```json
 {
-  "ernest": "0.17.0",
+  "ernest": "1.0.0",
   "packages": [
     {
       "name": "http",
@@ -58,7 +58,7 @@ The archive carries the module's pages: `docs/modules/http.md`, in CommonMark, a
 
 ## Building
 
-It needs [Ernest](https://ernest-lang.org) on your `PATH`: the release this repository's `package.conf` names, or a later one. Before Ernest's 1.0 a later release may refuse the program: use the release `package.conf` names until a release of the program names the later one. `ERN=path/to/ern make` names another `ern`, and its directory stands first on `PATH` for everything the build starts. In a checkout, `make test`, `make format`, `make install` and `make release` need git too, and `make release` needs `sha256sum`.
+It needs [Ernest](https://ernest-lang.org) on your `PATH`: the release this repository's `package.conf` names, or a later one with the same major number. A release with a higher major number may refuse the program or change what it does: use it once a release of the program names it. `ERN=path/to/ern make` names another `ern`, and its directory stands first on `PATH` for everything the build starts. In a checkout, `make test`, `make format`, `make install` and `make release` need git too, and `make release` needs `sha256sum`.
 
 Where only root may write, as under `/usr/local`, run `make` as yourself first, then `sudo env PATH="$PATH" make install`, so that nothing in the checkout is compiled again and its files stay yours. Run `make uninstall` as `sudo env PATH="$PATH" make uninstall`. `env PATH="$PATH"` gives root your `ern` and `erl`, which its own `PATH` may lack. Where you built with `ERN=path/to/ern`, each `sudo` line ends with the same `ERN=path/to/ern`.
 

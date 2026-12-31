@@ -2,11 +2,22 @@
 
 Each release's note, newest first, from the first release on. Between releases, the first section says what the next release will change. A `§` after a change is the section of `docs/design.md` that states it. In the repository, `docs/release.md` says what a section holds and when it is written.
 
-## 0.5.1, unreleased
+## 0.6.0, unreleased
 
-- The pages say that a response's body that runs to the connection's close may have been cut short, over TLS too, and that no reader can tell. This is so on every release, and no page said it. A client that must have the whole body takes only one that `Content-Length` or the chunked coding frames. The cause is Ernest's, GHSA-f9v9-rhgj-4x46: §9, and `readResponseBody`.
+Http brought to Ernest 1.0.0. Over TLS, Ernest now tells a connection that was cut from one that was closed, and Http no longer answers a body that was cut as a whole one.
+
+**Moving from 0.5.0.** What a program that uses it changes:
+
+- A program that uses Http needs `ern 1.0.0`, the release Http's `package.conf` names, and changes as the 1.0.0 section of `share/doc/ernest/CHANGES.md` in Ernest's installation says: README, *Installing*.
+- Over TLS, `readResponseBody` answers `Left(Http.Socket(Io.Truncated))` for a body that runs to the connection's close, where the connection ended without the server's closing alert. It answered `Right` with the bytes that had come. Some servers never send the alert. A client gets no body from such a server unless `Content-Length` or the chunked coding frames it: §9.
+- Over TLS, a reader answers `Left(Http.Socket(Io.Truncated))` where the connection ended in the middle of a head or of a framed body, or before a head began, without the far end's closing alert. It answered `Left(Http.Socket(Io.Closed))`. Some clients never send the alert, so a server that takes `Io.Closed` for the ordinary end of a connection takes `Io.Truncated` for one too: §8, §9.
+
+The other changes, each where it is read:
+
+- The pages say that over TCP a response's body that runs to the connection's close may have been cut short, and that no reader can tell. This is so on every release, and no page said it. On 0.5.0 and earlier releases it is so over TLS too, GHSA-f9v9-rhgj-4x46 of Ernest's. A client that must have the whole body takes only one that `Content-Length` or the chunked coding frames: §9, and `readResponseBody`.
 - `make install` and `make uninstall` refuse a `DESTDIR`, as they refuse a `PREFIX`, before anything is built. They passed over it without a word, and `ern install` wrote into the installation of the `ern` that runs, or `ern uninstall` took the package out of it: README, *Building*.
 - Where no `ern` can be run, as where none is on your `PATH`, each target of `make` that needs one says so, with the release it needs, where Ernest is found and `ERN=path/to/ern`. It ended in `make: ern: No such file or directory`: README, *Building*.
+- `make` takes an `ERN` that begins with `~`, `make test ERN=~/opt/ernest/bin/ern`, in a shell that leaves the `~` in it, as zsh and dash do. `make test` and `make install` ended there in an error that named no remedy: README, *Building*.
 
 ## 0.5.0, 2026-12-28
 

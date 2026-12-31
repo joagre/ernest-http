@@ -57,10 +57,12 @@
 //! response's runs to the connection's close, as it does where its last
 //! transfer coding is not chunked.
 //!
-//! A body that runs to the close may have been cut short, over TLS too: the
-//! reader cannot tell a server that closed from a connection that someone on
-//! the network ended. A program that must have the whole body takes only one
-//! that `Content-Length` or the chunked coding frames.
+//! A body that runs to the close may have been cut short. Over TLS a server
+//! ends its connection with a closing alert, which nobody on the network can
+//! forge, and a body that ends without it is `Socket(Truncated)`. Over TCP
+//! the reader cannot tell a server that closed from a connection that someone
+//! on the network ended, and a program that must have the whole body takes
+//! only one that `Content-Length` or the chunked coding frames.
 //!
 //! Transfer codings came with HTTP/1.1, and a `Transfer-Encoding` in a
 //! message of an earlier version is refused. A coding before `chunked`, such
@@ -304,7 +306,8 @@ export type SocketError =
     Protocol(Error)
   /// The socket answered an error: `Timeout` where the milliseconds passed,
   /// `Closed` where the connection closed before the read or the write was
-  /// done.
+  /// done, and `Truncated` where a connection over TLS ended before a read
+  /// was done, without the far end's closing alert.
   | Socket(Io.Error)
 
 /// The request whose head `bytes` begin with, and the bytes after the head,
@@ -443,7 +446,7 @@ fn lineWithin(reading : HeadReading,
               searched : Int,
               room : (Bytes) -> Int,
               error : Error) : Either(SocketError, #(Bytes, Bytes)) =
-    match Bytes.indexOf(Bytes.drop(bytes, searched), <<'\n':utf8>>) {
+    match Bytes.indexOf(Bytes.drop(bytes, searched), <<"\n":utf8>>) {
         Some(index) when searched + index < room(bytes) -> {
             let end = searched + index + 1;
             let line = copied(Bytes.slice(bytes, 0, end));
@@ -511,7 +514,7 @@ fn wordSize(bytes : Bytes, size : Int) : Int =
 // design §5: the version a word writes, `HTTP/`, a digit, `.` and a digit.
 fn versionOf(word : Bytes) : Option(Version) =
     match word {
-        <<'H':utf8, 'T':utf8, 'T':utf8, 'P':utf8, '/':utf8, major, '.':utf8, minor>> ->
+        <<"HTTP/":utf8, major, ".":utf8, minor>> ->
             if isDigit(major) && isDigit(minor) then
                 Some(Version(major = major - 0x30, minor = minor - 0x30))
             else
@@ -638,7 +641,7 @@ fn folded(value : String, text : String) : String =
 // The header without the spaces that folds of no text left at the end of its
 // value, since no value ends with white space.
 fn withoutLastFolds(header : Header) : Header =
-    if Bytes.endsWith(String.toUtf8(header.value), <<' ':utf8>>) then
+    if Bytes.endsWith(String.toUtf8(header.value), <<" ":utf8>>) then
         Header(..header, value = textOf(trimmedEnd(String.toUtf8(header.value))))
     else
         header
@@ -654,7 +657,7 @@ fn textOf(part : Bytes) : String =
 fn headerOf(content : Bytes) : Option(Header) = {
     let size = tokenSize(content, 0);
     match content {
-        <<name:size(size)-bytes, ':':utf8, value:bytes>> when size > 0 -> {
+        <<name:size(size)-bytes, ":":utf8, value:bytes>> when size > 0 -> {
             let name <- String.fromUtf8(name);
             let value <- valueOf(value);
             Some(Header(=name, =value))
@@ -709,9 +712,9 @@ fn isBlank(byte : Int) : Bool =
 // one may begin with, its line feed still to come.
 fn beginsEmptyLine(bytes : Bytes) : Bool =
     match bytes {
-        <<'\n':utf8, _:bytes>> -> true
-      | <<'\r':utf8, '\n':utf8, _:bytes>> -> true
-      | <<'\r':utf8>> -> true
+        <<"\n":utf8, _:bytes>> -> true
+      | <<"\r\n":utf8, _:bytes>> -> true
+      | <<"\r":utf8>> -> true
       | _ -> false
     }
 
@@ -719,7 +722,7 @@ fn beginsEmptyLine(bytes : Bytes) : Bool =
 // before it.
 fn withoutEnding(line : Bytes) : Bytes = {
     let content = Bytes.slice(line, 0, Bytes.size(line) - 1);
-    if Bytes.endsWith(content, <<'\r':utf8>>) then
+    if Bytes.endsWith(content, <<"\r":utf8>>) then
         Bytes.slice(content, 0, Bytes.size(content) - 1)
     else
         content
@@ -740,7 +743,9 @@ fn tokenSize(bytes : Bytes, size : Int) : Int =
 /// the socket is read only where `carried` holds no whole head and nothing
 /// that is refused. The milliseconds bound the whole head and not each read.
 /// `Socket(Timeout)` is the milliseconds passed before the head ended, and
-/// `Socket(Closed)` the connection closed before it. Given fewer than 1
+/// `Socket(Closed)` the connection closed before it. Over TLS it is
+/// `Socket(Truncated)` where the connection ended so without the far end's
+/// closing alert, which some clients never send. Given fewer than 1
 /// millisecond, it reads nothing from the socket and answers what `carried`
 /// decides, the head or its refusal, and otherwise `Socket(Timeout)`.
 ///
@@ -895,7 +900,8 @@ fn readMore(read : (Int) -> Either(Io.Error, Bytes),
 /// `carried` is what the head's reader took past the head, and is read
 /// first. The milliseconds bound the whole body and not each read.
 /// `Socket(Timeout)` is the milliseconds passed before the body ended, and
-/// `Socket(Closed)` the connection closed before it. Given fewer than 1
+/// `Socket(Closed)` the connection closed before it, or over TLS
+/// `Socket(Truncated)` without the client's closing alert. Given fewer than 1
 /// millisecond, it reads nothing from the socket and answers what `carried`
 /// decides, the body or its refusal, and otherwise `Socket(Timeout)`.
 ///
@@ -951,10 +957,12 @@ export fn readRequestBody(socket : Address(Tcp.SocketMsg),
 /// Where the headers carry neither `Transfer-Encoding` nor `Content-Length`,
 /// or `Transfer-Encoding` names a coding other than `chunked` last, the body
 /// runs to the connection's close, and no bytes come after it (RFC 9112,
-/// section 6.3). Such a body may have been cut short, over TLS too: the
-/// answer is the same `Right` for a server that closed and for a connection
-/// that someone on the network ended. A body that the headers frame is whole
-/// where the answer is a `Right`.
+/// section 6.3). Over TLS the server's closing alert ends such a body, and one
+/// that ends without the alert is `Socket(Truncated)`, though a server that
+/// never sends it may have sent every byte. Over TCP such a body may have
+/// been cut short: the answer is the same `Right` for a server that closed
+/// and for a connection that someone on the network ended. A body that the
+/// headers frame is whole where the answer is a `Right`.
 ///
 /// A `Transfer-Encoding` value in which a quoted string does not end is
 /// `Protocol(Malformed)`, as in a request, and so is a `Transfer-Encoding`
@@ -1181,9 +1189,9 @@ fn readLine(reading : BodyReading,
             acc : a,
             step : (a, Int) -> Option(a)) : Either(SocketError, #(a, Bytes, Int)) =
     match bytes {
-        <<'\r':utf8, '\n':utf8, rest:bytes>> ->
+        <<"\r\n":utf8, rest:bytes>> ->
             Right(#(acc, rest, consumed + 2))
-      | <<>> or <<'\r':utf8>> -> {
+      | <<>> or <<"\r":utf8>> -> {
             let more <- readMore(reading.read, bytes, reading.deadline);
             readLine(reading, more, consumed, acc, step)
         }
@@ -1212,7 +1220,9 @@ fn readBytes(reading : BodyReading,
     }
 
 // RFC 9112, section 6.3: a response's body the connection's close ends,
-// within the limit, with no bytes after it.
+// within the limit, with no bytes after it. A connection over TLS that ends
+// without the server's closing alert is `Truncated`, and so the body's error
+// (section 9.8).
 fn readToClose(reading : BodyReading, bytes : Bytes) : Either(SocketError, #(Bytes, Bytes)) =
     if Bytes.size(bytes) > reading.limit then
         Left(Protocol(BodyTooLarge))
@@ -1364,7 +1374,7 @@ fn partedValue(value : String) : Parted = {
 // `unread` not, and `acc` the elements before it, the last first.
 fn parted(element : Bytes, size : Int, unread : Bytes, acc : List(String)) : Parted =
     match unread {
-        <<',':utf8, rest:bytes>> -> parted(rest, 0, rest, kept(element, size, acc))
+        <<",":utf8, rest:bytes>> -> parted(rest, 0, rest, kept(element, size, acc))
       | <<'"':utf8, rest:bytes>> -> quoted(element, size + 1, rest, acc)
       | <<_, rest:bytes>> -> parted(element, size + 1, rest, acc)
       | _ -> Parted(elements = List.reverse(kept(element, size, acc)), quoteUnended = false)
@@ -1376,7 +1386,7 @@ fn parted(element : Bytes, size : Int, unread : Bytes, acc : List(String)) : Par
 fn quoted(element : Bytes, size : Int, unread : Bytes, acc : List(String)) : Parted =
     match unread {
         <<'"':utf8, rest:bytes>> -> parted(element, size + 1, rest, acc)
-      | <<'\\':utf8, _, rest:bytes>> -> quoted(element, size + 2, rest, acc)
+      | <<"\\":utf8, _, rest:bytes>> -> quoted(element, size + 2, rest, acc)
       | <<_, rest:bytes>> -> quoted(element, size + 1, rest, acc)
       | _ -> Parted(elements = List.reverse(kept(element, size, acc)), quoteUnended = true)
     }
@@ -1406,14 +1416,14 @@ fn kept(element : Bytes, size : Int, acc : List(String)) : List(String) = {
 /// ```
 export fn cookies(fields : List(Header)) : List(#(String, String)) =
     List.flatMap(headers(fields, "Cookie"), fn(value) = {
-        let parts = Bytes.split(String.toUtf8(value), <<';':utf8>>);
+        let parts = Bytes.split(String.toUtf8(value), <<";":utf8>>);
         List.filterMap(parts, cookiePair)
     })
 
 // design §7: a part of a `Cookie` value as the cookie's name and its value,
 // each trimmed; `None` where the part has no `=` or no name.
 fn cookiePair(part : Bytes) : Option(#(String, String)) = {
-    let #(name, value) <- Bytes.splitOnce(part, <<'=':utf8>>);
+    let #(name, value) <- Bytes.splitOnce(part, <<"=":utf8>>);
     let name = trimmed(name);
     if Bytes.isEmpty(name) then None else Some(#(textOf(name), textOf(trimmed(value))))
 }
@@ -1571,7 +1581,7 @@ fn pathEncoded(text : String) : String =
                 Some(afterSlashes) -> {
                     let #(authority, path) =
                         List.splitWhile(String.toList(afterSlashes),
-                                        fn(char) = char != '/' && char != '?');
+                                        fn(char) = char != $/ && char != $?);
                     let encodedRest = String.fromList(authority <> encoded(path));
                     "\{scheme}://\{encodedRest}"
                 }
@@ -1589,11 +1599,11 @@ fn pathEncoded(text : String) : String =
 // encoding and is kept with them; any other `%` is encoded as `%25`.
 fn encoded(chars : List(Char)) : List(Char) =
     match chars {
-        '%' :: high :: low :: rest when isHexadecimal(high) && isHexadecimal(low) ->
-            '%' :: high :: low :: encoded(rest)
+        $% :: high :: low :: rest when isHexadecimal(high) && isHexadecimal(low) ->
+            $% :: high :: low :: encoded(rest)
       | char :: rest ->
             match encoding(char) {
-                Some(#(high, low)) -> '%' :: high :: low :: encoded(rest)
+                Some(#(high, low)) -> $% :: high :: low :: encoded(rest)
               | None -> char :: encoded(rest)
             }
       | [] ->
@@ -1608,18 +1618,18 @@ fn isHexadecimal(char : Char) : Bool =
 // a fragment; `None` for any other.
 fn encoding(char : Char) : Option(#(Char, Char)) =
     match char {
-        '"' -> Some(#('2', '2'))
-      | '%' -> Some(#('2', '5'))
-      | '<' -> Some(#('3', 'C'))
-      | '>' -> Some(#('3', 'E'))
-      | '[' -> Some(#('5', 'B'))
-      | '\\' -> Some(#('5', 'C'))
-      | ']' -> Some(#('5', 'D'))
-      | '^' -> Some(#('5', 'E'))
-      | '`' -> Some(#('6', '0'))
-      | '{' -> Some(#('7', 'B'))
-      | '|' -> Some(#('7', 'C'))
-      | '}' -> Some(#('7', 'D'))
+        $" -> Some(#($2, $2))
+      | $% -> Some(#($2, $5))
+      | $< -> Some(#($3, $C))
+      | $> -> Some(#($3, $E))
+      | $[ -> Some(#($5, $B))
+      | $\\ -> Some(#($5, $C))
+      | $] -> Some(#($5, $D))
+      | $^ -> Some(#($5, $E))
+      | $` -> Some(#($6, $0))
+      | ${ -> Some(#($7, $B))
+      | $| -> Some(#($7, $C))
+      | $} -> Some(#($7, $D))
       | _ -> None
     }
 
@@ -1698,7 +1708,7 @@ fn decodedSegments(encoded : List(String), acc : List(String)) : Option(List(Str
       | segment :: rest -> {
             let octets <- Uri.percentDecode(segment);
             // by its octets, as a path reads a separator by its code point
-            if Bytes.contains(octets, <<'/':utf8>>) || Bytes.contains(octets, <<0>>) then
+            if Bytes.contains(octets, <<"/":utf8>>) || Bytes.contains(octets, <<0>>) then
                 None
             else {
                 let text <- String.fromUtf8(octets);
@@ -4538,6 +4548,18 @@ let closedHead =
                                     fn(socket) = readRequest(socket, <<>>, defaultLimits, 1000)),
                              Right(Left(Socket(Io.Closed)))))
 
+// design §8: a head whose connection ends without the far end's closing alert
+// is the socket's `Truncated`, a request's and a response's.
+let truncatedHead =
+    Test.Case(name = "a head that a connection's end without an alert cuts is Truncated",
+              run = fn() = {
+                  let reading = timed(fn(_) = Left(Io.Truncated), defaultLimits, 1000);
+                  let request = String.toUtf8("GET / HTTP/1.1\r\nHost: exa");
+                  let response = String.toUtf8("HTTP/1.1 200 OK\r\nServer: exa");
+                  Test.equal(#(requestHead(reading, request), responseHead(reading, response)),
+                             #(Left(Socket(Io.Truncated)), Left(Socket(Io.Truncated))))
+              })
+
 // design §5, §8: a head refused on a socket is the parse's error, a request's
 // head given to a response's reader, and a status line whose version or
 // status is of another form, among them.
@@ -5441,6 +5463,29 @@ let bodyCut =
                   Test.equal(#(closed, timedOut),
                              #(List.repeat(Right(Left(Socket(Io.Closed))), 3),
                                Right(#(List.repeat(Left(Socket(Io.Timeout)), 2), true))))
+              })
+
+// design §9: a body that runs to the close is whole at the socket's `Closed`,
+// and at its `Truncated` after the same bytes the answer is that error, as it
+// is for a body of a size and a chunked one cut short.
+let truncatedBody =
+    Test.Case(name = "a body that a connection's end without an alert cuts is Truncated",
+              run = fn() = {
+                  let read =
+                      fn(headers, text, error) =
+                          readBody(fn(_) = Left(error),
+                                   String.toUtf8(text),
+                                   framing(http11, headers, Server),
+                                   100,
+                                   1000);
+                  Test.equal([read([], "abc", Io.Closed),
+                              read([], "abc", Io.Truncated),
+                              read(sized("10"), "abc", Io.Truncated),
+                              read(transferCoded(["chunked"]), "5\r\nab", Io.Truncated)],
+                             [Right(#(String.toUtf8("abc"), <<>>)),
+                              Left(Socket(Io.Truncated)),
+                              Left(Socket(Io.Truncated)),
+                              Left(Socket(Io.Truncated))])
               })
 
 // design §9: the milliseconds bound the whole body, so the answer comes once

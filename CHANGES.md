@@ -2,7 +2,7 @@
 
 Each release's note, newest first, from the first release on. Between releases, the first section says what the next release will change. A `§` after a change is the section of `docs/design.md` that states it. In the repository, `docs/release.md` says what a section holds and when it is written.
 
-## 0.6.0, unreleased
+## 0.6.0, 2026-12-31
 
 Http brought to Ernest 1.0.0. Over TLS, Ernest now tells a connection that was cut from one that was closed, and Http no longer answers a body that was cut as a whole one.
 
@@ -22,7 +22,7 @@ The other changes, each where it is read:
 - The module's page says which status a server answers each refusal with, that a reader answers a body whole and may hold about three times its `limit` while it reads, and how a server keeps its connection from one request to the next: *After a `Left`*, *A body*, and `readRequestBody`.
 - `make install` and `make uninstall` refuse a `DESTDIR`, as they refuse a `PREFIX`, before anything is built. They passed over it without a word, and `ern install` wrote into the installation of the `ern` that runs, or `ern uninstall` took the package out of it: README, *Building*.
 - Where no `ern` can be run, as where none is on your `PATH`, each target of `make` that needs one says so, with the release it needs, where Ernest is found and `ERN=path/to/ern`. It ended in `make: ern: No such file or directory`: README, *Building*.
-- `make` takes an `ERN` that begins with `~`, `make test ERN=~/opt/ernest/bin/ern`, in a shell that leaves the `~` in it, as zsh and dash do. `make test` and `make install` ended there in an error that named no remedy: README, *Building*.
+- `make` takes an `ERN` that begins with `~`, `make test ERN=~/opt/ernest/bin/ern`, in a shell that leaves the `~` in it, as zsh and dash do. `make test` ended there in an error that named no remedy: README, *Building*.
 
 ## 0.5.0, 2026-12-28
 

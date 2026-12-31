@@ -525,3 +525,7 @@ They handed in 43 findings, 14 of them Ernest's. Of the 29 others, ten were buil
 **Left as it is.** `Version` has no order, and the page shows two versions compared as pairs. To derive `compare` would add a name to the interface, which the user decides. No reader answers a body in pieces, which is a known issue from here on. `fetch` no longer writes a URL that it refuses, since it may hold a password, and words `Truncated` itself.
 
 **What goes to Ernest** stands in `language_feedback.md`, six lines. Three points were decided on its tracker before: ernest-language/ernest#48 and #55 on a failed handshake's text, #58 on an example that ends in a bare name, and #60 on a fault under `Process.run`. Two ask for nothing that a program lacks: a certificate for tests, which a test can hold as text, and the size that a module's tests give its compiled form, which costs no time that was measured.
+
+## The release 0.6.0
+
+*2026-12-31.* The release is a minor, since the floor rose to Ernest 1.0.0 and `readResponseBody` refuses over TLS what it answered. No exported name is new, so none takes a `since` (report Appendix E.0). The known issues were read against the code: each stands, one is new, and the one on `make format` under an old `ern` went with the style of 1.0.0. K's round reads what the review's fixes wrote, from `f7594d0` to the release's commit.

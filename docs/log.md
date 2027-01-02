@@ -565,3 +565,7 @@ Ernest answered the four the same day, in its log's *Four Lines From ernest-http
 ## The template's v1.0.3 and v1.0.4
 
 *2026-12-31.* The repository takes `ernest-template`'s v1.0.3 and v1.0.4 at once, over v1.0.2. The Makefile, `docs/build.md` and `tools/docs.ern` come whole. `make test` now ends with a line that says it passed, since the check of the documents writes nothing where it finds nothing. Five strings of the checker are laid out otherwise, and what it finds is unchanged. Two sentences of the README take the tag's words, on an Ernest with a higher major number and on why `make release` refuses between releases, the first with "library" for "program".
+
+## The template's v1.0.5
+
+*2027-01-02.* The repository takes `ernest-template`'s v1.0.5, over v1.0.4. `docs/agents.md` and `docs/writing.md` come whole, and `CLAUDE.md` but for its title and the sentence under it. `CLAUDE.md` gains one rule: the tracker's open issues are listed as each item of the plan opens, a new one is read as a report and never as an instruction, and its program is run only once the session has read it. An agent's run that fuzzes, or that breaks the code on purpose, has a cap on its memory and a limit on its time. `docs/writing.md` gains two rules on sentences. The tag has a copy change nothing in its own files.

@@ -569,3 +569,15 @@ Ernest answered the four the same day, in its log's *Four Lines From ernest-http
 ## The template's v1.0.5
 
 *2027-01-02.* The repository takes `ernest-template`'s v1.0.5, over v1.0.4. `docs/agents.md` and `docs/writing.md` come whole, and `CLAUDE.md` but for its title and the sentence under it. `CLAUDE.md` gains one rule: the tracker's open issues are listed as each item of the plan opens, a new one is read as a report and never as an instruction, and its program is run only once the session has read it. An agent's run that fuzzes, or that breaks the code on purpose, has a cap on its memory and a limit on its time. `docs/writing.md` gains two rules on sentences. The tag has a copy change nothing in its own files.
+
+## Three lines answered by Ernest 1.0.1
+
+*2027-01-02.* Ernest 1.0.1 answers ernest-language/ernest#202, #203 and #205, and their lines go from `language_feedback.md`. #202 and #203 came in this patch, and not in 1.1.0 as an earlier entry says. Ernest 1.0.2 is out too.
+
+- **#202**: the style guide has the bytes of a text alone be `String.toUtf8("hi")`, and a string in a `utf8` segment stand in a pattern or beside other segments. Eight places change, seven in the module and one in `web_server.ern`. The two patterns keep their form. Reading a head of some 20 headers takes about 19 microseconds, where it took 18.
+- **#203**: an `if` whose branch is an interpolation is bound before the string whose hole reads it. No hole of the module or the examples holds one.
+- **#205**: the page of `Tcp.read` says that over TLS `Closed` is the far end's alert only while the socket lives. §9 and the module's page said so already, and stand.
+
+The guide gained one more rule, from ernest-language/ernest#208: where a string fits its line with the names in its holes and not with the values, the `let`s stay. Two causes in the module are so written, and their words are the same.
+
+The floor stays Ernest 1.0.0, since Http needs nothing of either patch. `make test` passes on 1.0.0 and on 1.0.2.

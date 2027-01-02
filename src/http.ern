@@ -463,7 +463,7 @@ fn lineWithin(reading : HeadReading,
               searched : Int,
               room : (Bytes) -> Int,
               error : Error) : Either(SocketError, #(Bytes, Bytes)) =
-    match Bytes.indexOf(Bytes.drop(bytes, searched), <<"\n":utf8>>) {
+    match Bytes.indexOf(Bytes.drop(bytes, searched), String.toUtf8("\n")) {
         Some(index) when searched + index < room(bytes) -> {
             let end = searched + index + 1;
             let line = copied(Bytes.slice(bytes, 0, end));
@@ -652,7 +652,7 @@ fn folded(value : String, text : String) : String =
 // The header without the spaces that folds of no text left at the end of its
 // value, since no value ends with white space.
 fn withoutLastFolds(header : Header) : Header =
-    if Bytes.endsWith(String.toUtf8(header.value), <<" ":utf8>>) then
+    if Bytes.endsWith(String.toUtf8(header.value), String.toUtf8(" ")) then
         Header(..header, value = textOf(trimmedEnd(String.toUtf8(header.value))))
     else
         header
@@ -733,7 +733,7 @@ fn beginsEmptyLine(bytes : Bytes) : Bool =
 // before it.
 fn withoutEnding(line : Bytes) : Bytes = {
     let content = Bytes.slice(line, 0, Bytes.size(line) - 1);
-    if Bytes.endsWith(content, <<"\r":utf8>>) then
+    if Bytes.endsWith(content, String.toUtf8("\r")) then
         Bytes.slice(content, 0, Bytes.size(content) - 1)
     else
         content
@@ -1067,9 +1067,10 @@ fn framing(version : Version, fields : List(Header), sender : Sender) : Either(S
     match #(headers(fields, "Transfer-Encoding"), headers(fields, "Content-Length")) {
         #([], lengths) ->
             lengthFraming(lengths, sender)
-      | _ when version.major < 1 || (version.major == 1 && version.minor < 1) ->
-            Left("the head carries Transfer-Encoding under \{versionText(version)}, which has no "
-                     <> "transfer codings")
+      | _ when version.major < 1 || (version.major == 1 && version.minor < 1) -> {
+            let shown = versionText(version);
+            Left("the head carries Transfer-Encoding under \{shown}, which has no transfer codings")
+        }
       | #(values, []) -> {
             let parts = List.map(values, fn(value) = #(value, partedValue(value)));
             match List.find(parts, fn(#(_, part)) = part.quoteUnended) {
@@ -1440,14 +1441,14 @@ fn kept(element : Bytes, size : Int, acc : List(String)) : List(String) = {
 /// ```
 export fn cookies(fields : List(Header)) : List(#(String, String)) =
     List.flatMap(headers(fields, "Cookie"), fn(value) = {
-        let parts = Bytes.split(String.toUtf8(value), <<";":utf8>>);
+        let parts = Bytes.split(String.toUtf8(value), String.toUtf8(";"));
         List.filterMap(parts, cookiePair)
     })
 
 // design §7: a part of a `Cookie` value as the cookie's name and its value,
 // each trimmed; `None` where the part has no `=` or no name.
 fn cookiePair(part : Bytes) : Option(#(String, String)) = {
-    let #(name, value) <- Bytes.splitOnce(part, <<"=":utf8>>);
+    let #(name, value) <- Bytes.splitOnce(part, String.toUtf8("="));
     let name = trimmed(name);
     if Bytes.isEmpty(name) then None else Some(#(textOf(name), textOf(trimmed(value))))
 }
@@ -1712,7 +1713,7 @@ fn decodedSegments(encoded : List(String), acc : List(String)) : Option(List(Str
       | segment :: rest -> {
             let octets <- Uri.percentDecode(segment);
             // by its octets, as a path reads a separator by its code point
-            if Bytes.contains(octets, <<"/":utf8>>) || Bytes.contains(octets, <<0>>) then
+            if Bytes.contains(octets, String.toUtf8("/")) || Bytes.contains(octets, <<0>>) then
                 None
             else {
                 let text <- String.fromUtf8(octets);
@@ -1895,9 +1896,10 @@ fn checkStatus(status : Int) : Unit =
 fn checkBodiless(status : Int, body : Bytes) : Unit =
     if Bytes.isEmpty(body) then
         Unit
-    else
-        fault("a response of status \{status} has no body, and one of size \{Bytes.size(body)} was "
-                  <> "given")
+    else {
+        let size = Bytes.size(body);
+        fault("a response of status \{status} has no body, and one of size \{size} was given")
+    }
 
 // design §9, §11: faults the writer, as a program's own error, where a
 // body's reader would refuse the framing of the headers to write, read as the
@@ -1996,7 +1998,9 @@ fn isTokenByte(byte : Int) : Bool =
 /// // => #(Some("C\r\nHello, world\r\n"), Some("0\r\n\r\n"))
 /// ```
 export fn chunk(bytes : Bytes) : Bytes =
-    String.toUtf8("\{Int.toStringBase(Bytes.size(bytes), 16)}\r\n") <> bytes <> <<"\r\n":utf8>>
+    String.toUtf8("\{Int.toStringBase(Bytes.size(bytes), 16)}\r\n")
+        <> bytes
+        <> String.toUtf8("\r\n")
 
 /// Writes the request's head and `body` to `socket`, as `renderRequest`
 /// renders them, within `ms` milliseconds.
